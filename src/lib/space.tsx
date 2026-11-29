@@ -24,6 +24,8 @@ export interface Space {
   organize: string
   /** 日記への経路。push で一人に聞く仕組みなので、共有スペースには無い。 */
   diary?: string
+  /** 朝のニュースのまとめへの経路。日記と同じく、共有スペースには無い。 */
+  news?: string
   title: string
   subtitle: string
   /** タグ一覧の見出し。家族か個人か、タイトルだけで分かるようにする。 */
@@ -112,6 +114,16 @@ export function diaryDayHref(home: string, date: string): string {
   return `${diaryHref(home)}/${date}`
 }
 
+/** 朝のまとめの棚への経路。会話 id より先に置くので、`:id` に食われない。 */
+export function newsHref(home: string): string {
+  return `${home}/news`
+}
+
+/** 関心の帳面への経路。 */
+export function newsBookHref(home: string): string {
+  return `${newsHref(home)}/interests`
+}
+
 /** 個人のスペース記述子。Sidebar からも組み立てる。 */
 export function personalSpace(user: string): Space {
   const home = personalHome(user)
@@ -124,6 +136,7 @@ export function personalSpace(user: string): Space {
     agents: agentsHref(home),
     organize: organizeHref(home),
     diary: diaryHref(home),
+    news: newsHref(home),
     title: user,
     subtitle: '会話',
     tagsTitle: `${user}のタグ`,

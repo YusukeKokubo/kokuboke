@@ -24,6 +24,11 @@ export interface RunRequest {
    * 会話では使わない。ソースを探して読む診断のためのもの。
    */
   extraTools?: string[]
+  /**
+   * WebSearch / WebFetch を塞ぐ。渡した材料の中からだけ選ばせたい裏方の仕事向け。
+   * 朝のニュースのまとめが、候補の外から記事を持ってこないようにする。
+   */
+  noWeb?: boolean
 }
 
 export interface Engine {

@@ -14,6 +14,12 @@ import type {
   FamilyActivityEntry,
   LogEntry,
   Message,
+  NewsBook,
+  NewsCard,
+  NewsInterests,
+  NewsOverview,
+  NewsReaction,
+  NewsSettings,
   Organize,
   OrganizeEvent,
   Profile,
@@ -224,6 +230,35 @@ export function spaceApi(base: string, author?: string) {
 
     /** 会話から書き直す。直した記録も書き直す。CLI を待つので数十秒かかる。 */
     writeDiary: (date: string) => json.send<DiaryEntry>('POST', `${base}/diary/${path(date)}/write`),
+
+    /** 朝のまとめ。今日の棚（無ければいちばん新しい棚）と設定。共有スペースでは 404。 */
+    getNews: () => json.get<NewsOverview>(`${base}/news`),
+
+    getNewsShelf: (date: string) => json.get<NewsOverview['shelf']>(`${base}/news/shelves/${path(date)}`),
+
+    markNewsViewed: (date: string) => json.send<void>('POST', `${base}/news/shelves/${path(date)}/viewed`),
+
+    /** 同じものをもう一度押したら null で取り消す。 */
+    reactNews: (date: string, card: string, reaction: NewsReaction | null) =>
+      json.send<NewsCard>('POST', `${base}/news/shelves/${path(date)}/cards/${path(card)}/reaction`, { reaction }),
+
+    markNewsOpened: (date: string, card: string) =>
+      json.send<void>('POST', `${base}/news/shelves/${path(date)}/cards/${path(card)}/opened`),
+
+    /** カードを置いた会話を作る。返すのは会話の id。 */
+    talkNews: (date: string, card: string) =>
+      json.send<{ topic: string }>('POST', `${base}/news/shelves/${path(date)}/cards/${path(card)}/talk`),
+
+    /** 裏で今日の棚を作り直す。終わったかは getNews の building で見る。 */
+    buildNews: () => json.send<void>('POST', `${base}/news/build`),
+
+    saveNewsSettings: (settings: NewsSettings) => json.send<NewsSettings>('PUT', `${base}/news/settings`, settings),
+
+    getNewsBook: () => json.get<NewsBook>(`${base}/news/interests`),
+
+    saveNewsBook: (book: NewsInterests) => json.send<NewsBook>('PUT', `${base}/news/interests`, book),
+
+    revertNewsRevision: (id: string) => json.send<NewsBook>('POST', `${base}/news/revisions/${path(id)}/revert`),
 
     getProfileProposal: () =>
       json.get<{ proposal: ProfileProposal | null }>(`${base}/profile/proposal`).then((doc) => doc.proposal),

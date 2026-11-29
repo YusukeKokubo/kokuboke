@@ -41,6 +41,12 @@ CLI は **Claude Code** で、会話ごとに使うモデルを選べる。
     │   ├── profile-revisions.jsonl 直し案の採用と見送り。次の案づくりに渡す
     │   └── 2026/
     │       └── 10-11.md       一日分の日記。本人の答えと AI の記録を併記
+    ├── news/                  朝のニュースのまとめ
+    │   ├── settings.json      毎朝届けるか・届ける時（棚の画面が書く）
+    │   ├── interests.json     関心の帳面（重み・検索語）と、手で足した RSS
+    │   ├── revisions.jsonl    AI が帳面を直した記録。一件ずつ戻せる
+    │   └── shelves/
+    │       └── 2026-11-29.json  一日分の棚。カードへの反応もここに書く
     ├── tags.json              タグ名 → 絵文字と棚
     ├── tags/
     │   └── 秋の旅行.md         タグの本文。ファイル名がタグ名
@@ -128,6 +134,24 @@ push する。問いかけは CLI が WebSearch でその日のニュースを�
 手元の dev は本番の写しを見ていて家族の端末も入っているので、見回りは本番だけで動く。
 手元で動かしたいときは `DIARY_SCHEDULER=1`。確かめるだけなら、管理画面の
 「今すぐ聞く」「直し案を作る」で予定を待たずに走らせられる。
+
+## 朝のニュース
+
+毎朝、本人の好みに合わせたニュースを数枚の「棚」にまとめて、一通だけ push する。
+棚の画面で本人がオンにした人だけで、既定は止めてある。届ける時刻は 5〜11 時から選ぶ（既定 7 時）。
+
+候補は RSS で集める。関心の帳面の検索語ごとに Google ニュースの検索を引き、本人が手で足した
+RSS（RSS 2.0・RSS 1.0・Atom）も丸ごと候補にする。古い記事と前に出した記事を落とした候補に番号を振り、
+CLI には番号と並べ方と理由の一言だけを返させる。URL はサーバーが番号から引き直す。この仕事では
+WebSearch / WebFetch を塞ぐ。
+
+帳面が空なら、最初の棚の前に、日記の問いかけと同じ手がかりから CLI が種を作る。
+カードへの反応（この話をする・もっと・もういい・開いた）は棚に残し、日曜の朝に一週間分を CLI に渡して
+帳面の重みと検索語を直させる。確認は待たずに入れ、直した中身は帳面の画面から一件ずつ戻せる。
+
+棚は 4 時の締めの後に作り、届けるのは設定の時刻。作るのに失敗したら 30 分空けて 3 回まで作り直す。
+見回りは日記と同じ `DIARY_SCHEDULER` の旗で動く。手元で確かめるだけなら、棚の画面の
+「今日の棚を作り直す」で裏で作れる（push はしない）。考えた筋と捨てた案は `docs/202611-news-digest.md`。
 
 ## 開発
 
@@ -443,6 +467,16 @@ Firebase のプロジェクトを家庭用に一つ作り、次を揃える。
 | GET | `/api/users/:user/diary/:date` | 一日分の日記と元の会話 |
 | PUT | `/api/users/:user/diary/:date` | 記録を人が直す（`record`） |
 | POST | `/api/users/:user/diary/:date/write` | 会話から書き直す。直した記録も書き直す |
+| GET | `/api/users/:user/news` | 朝のまとめ。今日の棚（無ければいちばん新しい棚）・設定・棚のある日。共有スペースは 404 |
+| GET | `/api/users/:user/news/shelves/:date` | 一日分の棚 |
+| POST | `/api/users/:user/news/shelves/:date/viewed` | 棚を開いた印 |
+| POST | `/api/users/:user/news/shelves/:date/cards/:card/reaction` | 「もっと」「もういい」（`reaction` が `more` / `less` / `null`） |
+| POST | `/api/users/:user/news/shelves/:date/cards/:card/opened` | リンクを開いた印 |
+| POST | `/api/users/:user/news/shelves/:date/cards/:card/talk` | カードを置いた会話を作る。`{ topic }` |
+| POST | `/api/users/:user/news/build` | 今日の棚を裏で作り直す（202）。終わりは GET の `building` で見る |
+| PUT | `/api/users/:user/news/settings` | `{ enabled, hour }` |
+| GET / PUT | `/api/users/:user/news/interests` | 関心の帳面と AI の直しの記録 |
+| POST | `/api/users/:user/news/revisions/:id/revert` | AI の直しを一件戻す |
 | GET | `/api/admin/diary` | 人ごとの「いまなにしとる」の設定と今日の予定。管理画面の鍵が要る |
 | PUT | `/api/admin/diary/:user` | 設定を変える。今日のまだ来ていない時刻を選び直す |
 | POST | `/api/admin/diary/:user/ask` | 予定を待たずに一通送る |

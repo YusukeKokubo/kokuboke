@@ -93,7 +93,7 @@ async function ensureDiaryTopic(
 }
 
 /** 興味の手がかり。この一週間の会話の見出し。「いまなにしとる」自身は除く。 */
-async function recentNames(user: UserName, now: Date): Promise<string[]> {
+export async function recentNames(user: UserName, now: Date): Promise<string[]> {
   const since = now.getTime() - 7 * 24 * 60 * 60 * 1000
   const diary = new Set((await listDiaryTopics(user)).map((topic) => topic.slug))
   return (await listTopics(user))
@@ -107,7 +107,7 @@ async function recentNames(user: UserName, now: Date): Promise<string[]> {
  * 興味のいちばん強い手がかり。最後に話した会話いくつかの、終わりのやり取り。
  * 見出しだけでは何が気になっているのか分からず、話題が外れやすかった。
  */
-async function recentConversations(user: UserName, now: Date): Promise<RecentConversation[]> {
+export async function recentConversations(user: UserName, now: Date): Promise<RecentConversation[]> {
   const since = now.getTime() - 7 * 24 * 60 * 60 * 1000
   const diary = new Set((await listDiaryTopics(user)).map((topic) => topic.slug))
   const picked = (await listTopics(user))

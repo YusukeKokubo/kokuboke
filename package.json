@@ -25,6 +25,7 @@
   "//": "dependencies はサーバーが実行時に require するものだけ。画面側の依存は vite が dist に畳み込むため devDependencies に置く（本番イメージに入れない）",
   "dependencies": {
     "@hono/node-server": "^1.13.7",
+    "fast-xml-parser": "^5.12.1",
     "heic-convert": "^2.1.0",
     "hono": "^4.6.14",
     "sharp": "^0.33.5"

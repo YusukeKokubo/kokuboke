@@ -292,3 +292,107 @@ export interface ProfileProposal {
   /** 案を作ったときの profile.md の上限（字）。 */
   limit: number
 }
+
+// --- 朝のニュースのまとめ ---
+
+/** 朝のまとめの設定。既定は止めてある。 */
+export interface NewsSettings {
+  enabled: boolean
+  /** 届ける時（5〜11）。棚は 4 時の締めの後に作っておく。 */
+  hour: number
+}
+
+/** 関心の帳面の一件。RSS は queries ごとに引く。 */
+export interface NewsInterest {
+  id: string
+  name: string
+  queries: string[]
+  /** 0〜1。大きいほど上から引き、棚にも多く出す。 */
+  weight: number
+  /** 探りで入った、まだ様子見の関心。反応があれば日曜の直しで外れる。 */
+  trial: boolean
+  /** どこから入ったかの一言。「この前の会話」「手で足した」など。 */
+  origin: string
+  addedAt: string
+}
+
+/** 手で足した RSS。検索ではなく、新しい記事を丸ごと候補にする。 */
+export interface NewsFeed {
+  id: string
+  name: string
+  url: string
+}
+
+export interface NewsInterests {
+  interests: NewsInterest[]
+  feeds: NewsFeed[]
+  /** 最後に帳面を直した日（YYYY-MM-DD）。 */
+  evolvedOn: string | null
+}
+
+export type NewsReaction = 'more' | 'less'
+
+export interface NewsCard {
+  id: string
+  title: string
+  /** 元記事、または Google News の飛び先。AI には書かせず、候補から引き直す。 */
+  url: string
+  source: string
+  publishedAt: string | null
+  /** RSS の抜粋。Google News の検索には無い。 */
+  excerpt: string | null
+  /** なんで選んだかの一言。 */
+  reason: string
+  /** 並べる見出し。おおむね関心の名前。 */
+  group: string
+  /** どこから来たか。関心の id か、RSS の id。 */
+  from: string
+  /** 帳面の外から出した探りの一枚。 */
+  explore: boolean
+  reaction?: NewsReaction
+  openedAt?: string
+  /** 「この話をする」で始めた会話の id。 */
+  talkedTopic?: string
+}
+
+/** 一日分の棚。日付は日記と同じく 04:00 区切り。 */
+export interface NewsShelf {
+  date: string
+  builtAt: string
+  /** push を送った時刻。遅すぎて送らなかった日は skipped。 */
+  delivered?: { at: string; skipped: boolean }
+  /** 棚を開いた時刻。開いていない日のカードは外れとして数えない。 */
+  viewedAt?: string
+  cards: NewsCard[]
+}
+
+/** 帳面の直しの記録。一件ずつ戻せるよう、前と後を丸ごと持つ。 */
+export interface NewsRevision {
+  id: string
+  at: string
+  kind: 'add' | 'update' | 'remove'
+  before: NewsInterest | null
+  after: NewsInterest | null
+  reason: string
+  revertedAt?: string
+}
+
+/** 棚の画面が最初に読むもの。 */
+export interface NewsOverview {
+  today: string
+  settings: NewsSettings
+  hasDevice: boolean
+  /** 画面から頼んだ棚づくりの最中か。 */
+  building: boolean
+  /** 今日の棚。まだ無ければいちばん新しい棚。 */
+  shelf: NewsShelf | null
+  /** 棚のある日。新しい順。 */
+  dates: string[]
+}
+
+/** 帳面の画面が読むもの。 */
+export interface NewsBook {
+  book: NewsInterests
+  /** 新しい順。 */
+  revisions: NewsRevision[]
+}

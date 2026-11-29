@@ -40,6 +40,8 @@ export interface Space {
    * 経路は両方に載せ、共有スペースでは 404 を返す。
    */
   diary: boolean
+  /** 朝のニュースのまとめがあるか。日記と同じく、push で一人に届ける仕組みなので個人だけ。 */
+  news: boolean
 }
 
 /** `/media/family/...` と `/api/family/...` で使う区切り。config が USERS に禁じている。 */
@@ -55,6 +57,7 @@ function personalSpace(user: UserName): Space {
     authorOf: () => undefined,
     profile: () => readProfile(user),
     diary: true,
+    news: true,
   }
 }
 
@@ -75,6 +78,7 @@ function familySpace(): Space {
     },
     profile: () => readProfile(user),
     diary: false,
+    news: false,
   }
 }
 

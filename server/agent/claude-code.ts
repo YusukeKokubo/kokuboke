@@ -28,9 +28,9 @@ function args(request: RunRequest): string[] {
     // 確認プロンプトなしに通ることは実機で確認済み（追加の許可設定は不要）。
     // 書き込み・実行系は ALWAYS_DENIED で塞いだまま。
     '--allowed-tools',
-    ['Read', 'WebSearch', 'WebFetch', ...(request.extraTools ?? [])].join(','),
+    ['Read', ...(request.noWeb ? [] : ['WebSearch', 'WebFetch']), ...(request.extraTools ?? [])].join(','),
     '--disallowed-tools',
-    ALWAYS_DENIED.join(','),
+    [...ALWAYS_DENIED, ...(request.noWeb ? ['WebSearch', 'WebFetch'] : [])].join(','),
     // claude.ai でログインしていると、アカウントのコネクタ（Gmail や Slack など）を
     // 起動のたびに読みに行き、一文字目が 1〜2 秒遅れる。この用途では一つも使わない。
     '--strict-mcp-config',
