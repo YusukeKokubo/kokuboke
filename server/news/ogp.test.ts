@@ -24,6 +24,10 @@ test('切れた見出しを og:title で戻し、末尾のサイト名は落と�
     restoreTitle('[新型パジェロ]受注は好調 ...', '［新型パジェロ］受注は好調な立ち上がり（Web） - Yahoo!ニュース', 'Yahoo!ニュース'),
     '［新型パジェロ］受注は好調な立ち上がり（Web）',
   )
+  assert.equal(
+    restoreTitle('新型カムリが凱旋 ...', '新型カムリが凱旋！ セダン復権（LEVOLANT） | 自動車情報・ニュース - carview!', 'carview'),
+    '新型カムリが凱旋！ セダン復権（LEVOLANT）',
+  )
   // 頭が合わなければ触らない。切れていない見出しも触らない。
   assert.equal(restoreTitle('天国の ...', '別の記事', ''), '天国の ...')
   assert.equal(restoreTitle('切れていない', '切れていない | 媒体', '媒体'), '切れていない')

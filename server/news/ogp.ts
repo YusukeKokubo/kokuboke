@@ -64,7 +64,8 @@ export function restoreTitle(title: string, ogTitle: string | null, source: stri
   const head = match[1]!.normalize('NFKC')
   const og = ogTitle.normalize('NFKC')
   if (!head || !og.startsWith(head) || og.length <= head.length) return title
-  const restored = stripSiteName(ogTitle, source)
+  // 「… | 自動車情報・ニュース - carview!」のように二段で付くことがあるので、媒体名のあとにもう一度見る。
+  const restored = stripSiteName(stripSiteName(ogTitle, source), '')
   // 媒体名で切れなければ、区切りの後ろが短いときだけサイト名とみて落とす。
   const cut = restored === ogTitle ? ogTitle.match(/^(.*?)\s+[|｜:：\-–—]\s+[^|｜:：\-–—]{1,25}$/) : null
   const out = cut?.[1] ?? restored

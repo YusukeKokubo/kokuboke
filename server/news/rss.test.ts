@@ -82,3 +82,13 @@ test('見出しの末尾のサイト名は、区切りの後ろに媒体名が�
   assert.equal(stripSiteName('新型が出た - A - 媒体', '媒体'), '新型が出た - A')
   assert.equal(stripSiteName('A - B の話', '媒体'), 'A - B の話')
 })
+
+test('媒体名と合わなくても、「｜」「 | 」の後ろが短ければ落とす', () => {
+  assert.equal(stripSiteName('札幌に新たな高速道路の構想｜Infoseekニュース', 'Bing'), '札幌に新たな高速道路の構想')
+  assert.equal(stripSiteName('トヨタ新型カムリが凱旋（LEVOLANT） | 自動車情報・ニュース', 'carview'), 'トヨタ新型カムリが凱旋（LEVOLANT）')
+  assert.equal(stripSiteName('ボトルネックは上流工程かもしれない。｜H.Iwasaki@Hexabase', 'note'), 'ボトルネックは上流工程かもしれない。')
+  // 頭が短い、後ろが長い、区切りが「|」だけ（空白なし）のものは見出しの内とみる。
+  assert.equal(stripSiteName('特集｜電動アシスト自転車の選び方', ''), '特集｜電動アシスト自転車の選び方')
+  assert.equal(stripSiteName('電動アシスト自転車の新型が出た｜バッテリーが二倍に伸びて坂道も楽になったと評判の一台', ''), '電動アシスト自転車の新型が出た｜バッテリーが二倍に伸びて坂道も楽になったと評判の一台')
+  assert.equal(stripSiteName('A|B と C の話題を十分に長く', ''), 'A|B と C の話題を十分に長く')
+})

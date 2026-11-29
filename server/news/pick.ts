@@ -3,8 +3,8 @@ import { clampWeight, MAX_INTERESTS, normalizeQueries } from '../store/news'
 import type { FeedItem } from './rss'
 
 /** 棚に出す枚数。探りの枠を含む。 */
-export const MIN_CARDS = 3
-export const MAX_CARDS = 8
+export const MIN_CARDS = 10
+export const MAX_CARDS = 20
 
 /** 候補に入れる新しさ。when:1d でも前の日の記事が混ざるので、こちらでも切る。 */
 const FRESH_MS = 36 * 60 * 60 * 1000

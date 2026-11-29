@@ -117,14 +117,16 @@ function fold(value: string): string {
  */
 export function stripSiteName(title: string, source: string): string {
   const key = fold(source)
-  if (!key) return title
   // 後ろの区切りから見る。「A - B - 媒体」の「 - B」は見出しの内。
-  const matches = [...title.matchAll(/\s+[-|｜–—]\s+/g)].reverse()
+  const matches = key ? [...title.matchAll(/\s+[-|｜–—]\s+/g)].reverse() : []
   for (const match of matches) {
     const head = title.slice(0, match.index).trim()
     if (head && fold(title.slice(match.index)).includes(key)) return head
   }
-  return title
+  // 媒体名と合わなくても、「｜」か「 | 」の後ろが短ければサイト名か筆者名とみる（「…構想｜Infoseekニュース」
+  // 「…かもしれない。｜筆者名」）。「 - 」は見出しの内でもよく使うので、ここでは切らない。
+  const tail = title.match(/^(.{10,}?)\s*(?:\s\|\s|｜)\s*([^|｜]{1,25})$/u)
+  return tail ? tail[1]!.trim() : title
 }
 
 /** 写真ページの見出しは頭に「画像19 / 43＞」「＜画像8 / 11＞」が付いてくる。記事の見出しではないので落とす。 */
