@@ -55,7 +55,7 @@ export default function NewsPage() {
   const space = useSpace()
   const { pathname } = useLocation()
   const onBook = pathname.endsWith('/news/interests')
-  useDocumentTitle(onBook ? '関心の帳面' : '朝のニュース')
+  useDocumentTitle(onBook ? '関心の帳面' : 'ニュース')
 
   if (!space.news) {
     return (
@@ -171,6 +171,11 @@ function ShelfView() {
     return out
   }, [shelf])
 
+  // ジャンルのタブ。null は「すべて」。日付を替えて無くなったジャンルは「すべて」に戻す。
+  const [genre, setGenre] = useState<string | null>(null)
+  const current = genre !== null && groups.some((group) => group.name === genre) ? genre : null
+  const shown = current === null ? groups : groups.filter((group) => group.name === current)
+
   const isToday = shelf !== null && shelf.date === overview?.today
 
   return (
@@ -178,7 +183,7 @@ function ShelfView() {
       <SpaceHeaderSlot>
         <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
           <div className="min-w-0">
-            <h1 className="truncate text-base font-semibold">朝のニュース</h1>
+            <h1 className="truncate text-base font-semibold">ニュース</h1>
             <p className="text-muted-foreground truncate text-xs">
               {shelf ? `${dayLabel(shelf.date)}${isToday ? '（今日）' : ''}の棚` : '会話から好みを見立てて、毎朝届けるよ'}
             </p>
@@ -230,9 +235,32 @@ function ShelfView() {
         </p>
       )}
 
-      {groups.map((group) => (
+      {groups.length > 1 && (
+        <div role="tablist" aria-label="ジャンル" className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1">
+          {[{ name: null, count: shelf?.cards.length ?? 0 }, ...groups.map((group) => ({ name: group.name, count: group.cards.length }))].map(
+            (tab) => (
+              <button
+                key={tab.name ?? ''}
+                type="button"
+                role="tab"
+                aria-selected={current === tab.name}
+                onClick={() => setGenre(tab.name)}
+                className={cn(
+                  'shrink-0 rounded-full border px-3 py-1 text-xs whitespace-nowrap transition-colors',
+                  current === tab.name ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {tab.name ?? 'すべて'}
+                <span className="ml-1 tabular-nums opacity-70">{tab.count}</span>
+              </button>
+            ),
+          )}
+        </div>
+      )}
+
+      {shown.map((group) => (
         <section key={group.name} className="flex flex-col gap-2">
-          <h2 className="text-muted-foreground px-1 text-xs font-medium">{group.name}</h2>
+          {current === null && <h2 className="text-muted-foreground px-1 text-xs font-medium">{group.name}</h2>}
           <ul className="flex flex-col gap-2">
             {group.cards.map((card) => (
               <li key={card.id}>

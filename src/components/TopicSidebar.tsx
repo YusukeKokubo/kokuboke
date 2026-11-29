@@ -381,7 +381,7 @@ function SpaceSection({
                 onClick={() => setOpenMobile(false)}
               >
                 <Newspaper />
-                朝のニュース
+                ニュース
               </SidebarMenuButton>
             </SidebarMenuItem>
           )}
