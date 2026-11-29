@@ -102,7 +102,9 @@ news.on('POST', spacePaths('/news/shelves/:date/cards/:card/talk'), async (c) =>
 news.on('POST', spacePaths('/news/build'), async (c) => {
   const { user } = newsSpace(c)
   startBuild(user)
-  return c.body(null, 202)
+  // 本文の無い 202 は、画面が JSON として読もうとして落ちる（Safari では
+  // 「The string did not match the expected pattern」）。
+  return c.json({ building: true }, 202)
 })
 
 news.on('PUT', spacePaths('/news/settings'), async (c) => {

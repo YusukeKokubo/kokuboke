@@ -36,7 +36,9 @@ import type { ConsultTurn } from '../../shared/tag-consult'
 async function unwrap<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error(await errorMessage(res))
   if (res.status === 204) return undefined as T
-  return (await res.json()) as T
+  // 204 以外でも本文が空のことがある（202 など）。空を JSON として読むと落ちる。
+  const body = await res.text()
+  return (body ? JSON.parse(body) : undefined) as T
 }
 
 async function errorMessage(res: Response): Promise<string> {
@@ -250,7 +252,7 @@ export function spaceApi(base: string, author?: string) {
       json.send<{ topic: string }>('POST', `${base}/news/shelves/${path(date)}/cards/${path(card)}/talk`),
 
     /** 裏で今日の棚を作り直す。終わったかは getNews の building で見る。 */
-    buildNews: () => json.send<void>('POST', `${base}/news/build`),
+    buildNews: () => json.send<{ building: boolean }>('POST', `${base}/news/build`),
 
     saveNewsSettings: (settings: NewsSettings) => json.send<NewsSettings>('PUT', `${base}/news/settings`, settings),
 
