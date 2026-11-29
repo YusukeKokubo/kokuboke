@@ -125,9 +125,15 @@ async function deploy() {
   if (!status.canUpdate) fail('本番に更新の引き金（WATCHTOWER_URL / WATCHTOWER_TOKEN）が無い。')
 
   // イメージがまだ出来ていないうちに頼むと、Watchtower は古いイメージのまま何もしない。
-  for (;;) {
+  // push の直後は、ビルドがまだ登録されていないことがある。少し待ってから諦める。
+  for (let missing = 0; ; ) {
     const run = await buildOf(status.latest)
-    if (!run) fail(`${short(status.latest)} のビルドが見つからない。`)
+    if (!run) {
+      if (++missing > 6) fail(`${short(status.latest)} のビルドが見つからない。`)
+      console.log('ビルドが出てくるのを待っとる…')
+      await sleep(10_000)
+      continue
+    }
     if (run.status === 'completed') {
       if (run.conclusion !== 'success') fail(`${short(status.latest)} のビルドが ${run.conclusion} で終わっとる: ${run.html_url}`)
       break
