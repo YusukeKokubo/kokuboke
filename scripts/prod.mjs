@@ -18,6 +18,8 @@
  *   CF_ACCESS_CLIENT_SECRET=…
  */
 
+import { spawnSync } from 'node:child_process'
+
 for (const file of ['.env.prod', '.env']) {
   try {
     process.loadEnvFile(file)
@@ -100,8 +102,22 @@ async function buildOf(sha) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+/** 手元が知っている main の先頭。git が無い・読めないときは null。 */
+function localMain() {
+  const out = spawnSync('git', ['rev-parse', 'origin/main'], { encoding: 'utf8' })
+  return out.status === 0 ? out.stdout.trim() : null
+}
+
 async function deploy() {
-  const status = await call('GET', '/api/admin/status')
+  // push した直後は、GitHub の比較がまだ前の先頭を返すことがある。
+  // そのまま進むと「追いついとる」と空振りするので、手元の origin/main に揃うまで少し待つ。
+  const expected = localMain()
+  let status = await call('GET', '/api/admin/status')
+  for (let tries = 0; expected && status.latest && status.latest !== expected && tries < 9; tries++) {
+    console.log(`GitHub がまだ ${short(status.latest)} を main と言うとる。${short(expected)} を待つ…`)
+    await sleep(10_000)
+    status = await call('GET', '/api/admin/status')
+  }
   printStatus(status)
   if (!status.latest || status.behind === null) fail('main とのずれが分からないので、更新は頼まない。')
   if (status.behind === 0) return console.log('もう main に追いついとる。')
