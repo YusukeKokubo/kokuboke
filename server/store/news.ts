@@ -19,7 +19,7 @@ export const DEFAULT_NEWS_SETTINGS: NewsSettings = { enabled: false, hour: 7 }
 /** 関心の数の上限。多すぎると朝に引く RSS の数が膨らむ。 */
 export const MAX_INTERESTS = 30
 export const MAX_QUERIES = 3
-export const MAX_FEEDS = 15
+export const MAX_FEEDS = 20
 
 function settingsFile(user: UserName): string {
   return path.join(newsDir(user), 'settings.json')

@@ -12,7 +12,7 @@ const FRESH_MS = 36 * 60 * 60 * 1000
 /** 一つの検索・一つの RSS から候補に入れる数と、全体の上限。AI に渡す量を抑える。 */
 const PER_QUERY = 6
 const PER_FEED = 12
-const MAX_CANDIDATES = 150
+const MAX_CANDIDATES = 200
 
 export interface Candidate extends FeedItem {
   /** AI に渡す番号。返事はこの番号だけで受ける。 */

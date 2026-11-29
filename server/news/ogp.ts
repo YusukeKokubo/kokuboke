@@ -86,6 +86,8 @@ function charsetOf(contentType: string | null, bytes: Buffer): string {
 
 /** 引けなければ両方 null。棚は OGP 無しでも作る。 */
 export async function fetchOgp(url: string): Promise<Ogp> {
+  // Google ニュースの飛び先は元記事へ移らず、Google のページの OGP が返ってくる。
+  if (/^https?:\/\/news\.google\.com\//.test(url)) return { title: null, image: null }
   try {
     const res = await fetch(url, {
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),

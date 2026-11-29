@@ -24,6 +24,7 @@ import type {
   NewsSettings,
   NewsShelf,
 } from '../../shared/types'
+import { NEWS_CATALOG, type CatalogFeed } from '@/lib/news-catalog'
 import { newsBookHref, useSpace } from '@/lib/space'
 import { useDocumentTitle } from '@/lib/title'
 import { cn } from '@/lib/utils'
@@ -449,6 +450,11 @@ function BookView() {
     setOrder([interest.id, ...order])
   }
 
+  function addCatalogFeed(item: CatalogFeed) {
+    if (!book || book.feeds.some((feed) => feed.url === item.url)) return
+    edit({ ...book, feeds: [...book.feeds, { id: newId(), name: item.name, url: item.url }] })
+  }
+
   function addFeed() {
     if (!book || !feedDraft.url.trim()) return
     const feed: NewsFeed = { id: newId(), name: feedDraft.name.trim(), url: feedDraft.url.trim() }
@@ -631,6 +637,37 @@ function BookView() {
               足す
             </Button>
           </div>
+          <details className="group">
+            <summary className="text-muted-foreground cursor-pointer px-1 py-1 text-xs">おすすめから足す</summary>
+            <div className="flex flex-col gap-3 pt-1">
+              <p className="text-muted-foreground px-1 text-xs">
+                「Google 経由」は公式の RSS が無いところ。記事は Google を通って開き、画像は出んよ。
+              </p>
+              {NEWS_CATALOG.map((group) => (
+                <div key={group.name} className="flex flex-col gap-1">
+                  <h3 className="text-muted-foreground px-1 text-xs">{group.name}</h3>
+                  <ul className="flex flex-col gap-1">
+                    {group.feeds.map((item) => {
+                      const added = book.feeds.some((feed) => feed.url === item.url)
+                      return (
+                        <li key={item.url} className="flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm">
+                          <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                          <Button
+                            variant={added ? 'ghost' : 'outline'}
+                            size="xs"
+                            disabled={added}
+                            onClick={() => addCatalogFeed(item)}
+                          >
+                            {added ? '足した' : <><Plus />足す</>}
+                          </Button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </details>
         </section>
       )}
 
