@@ -42,6 +42,8 @@ export interface Space {
   diary: boolean
   /** 朝のニュースのまとめがあるか。日記と同じく、push で一人に届ける仕組みなので個人だけ。 */
   news: boolean
+  /** 見張りがあるか。知らせを push で一人に届ける仕組みなので個人だけ。 */
+  watch: boolean
 }
 
 /** `/media/family/...` と `/api/family/...` で使う区切り。config が USERS に禁じている。 */
@@ -58,6 +60,7 @@ function personalSpace(user: UserName): Space {
     profile: () => readProfile(user),
     diary: true,
     news: true,
+    watch: true,
   }
 }
 
@@ -79,6 +82,7 @@ function familySpace(): Space {
     profile: () => readProfile(user),
     diary: false,
     news: false,
+    watch: false,
   }
 }
 

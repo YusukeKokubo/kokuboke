@@ -14,6 +14,7 @@ import { AgentsPage, OrganizePage, ProfilePage } from './pages/SpaceDocPage'
 import AdminPage from './pages/AdminPage'
 import DiaryPage from './pages/DiaryPage'
 import NewsPage from './pages/NewsPage'
+import WatchPage from './pages/WatchPage'
 import DiagnosticPage from './pages/DiagnosticPage'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -63,6 +64,7 @@ export default function App() {
             <Route path="diary/:date" element={<DiaryPage />} />
             <Route path="news" element={<NewsPage />} />
             <Route path="news/interests" element={<NewsPage />} />
+            <Route path="watch" element={<WatchPage />} />
             <Route path=":id" element={<ChatPage />} />
           </Route>
         </Route>
@@ -78,6 +80,7 @@ export default function App() {
             <Route path="diary/:date" element={<DiaryPage />} />
             <Route path="news" element={<NewsPage />} />
             <Route path="news/interests" element={<NewsPage />} />
+            <Route path="watch" element={<WatchPage />} />
             <Route path=":id" element={<ChatPage />} />
           </Route>
         </Route>

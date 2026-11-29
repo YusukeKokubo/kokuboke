@@ -117,6 +117,11 @@ export function newsDir(user: UserName): string {
   return path.join(userDir(user), 'news')
 }
 
+/** 見張りの設定・最後に見た様子・知らせた記録。 */
+export function watchDir(user: UserName): string {
+  return path.join(userDir(user), 'watch')
+}
+
 /** 一日分の日記。`diary/2026/10-11.md`。date は YYYY-MM-DD で、呼ぶ側が形を確かめる。 */
 export function diaryEntryFile(user: UserName, date: string): string {
   return path.join(diaryDir(user), date.slice(0, 4), `${date.slice(5)}.md`)

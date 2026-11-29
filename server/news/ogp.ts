@@ -12,7 +12,7 @@ const FETCH_TIMEOUT_MS = 8 * 1000
 /** 読むのは頭だけ。meta は head にあるので、重いページを最後まで読まない。 */
 const HEAD_BYTES = 256 * 1024
 
-function decodeEntities(value: string): string {
+export function decodeEntities(value: string): string {
   return value
     .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
     .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number(dec)))
@@ -73,7 +73,7 @@ export function restoreTitle(title: string, ogTitle: string | null, source: stri
 }
 
 /** 日本の媒体には Shift_JIS や EUC-JP のページがまだある。ヘッダか meta の charset を見る。 */
-function charsetOf(contentType: string | null, bytes: Buffer): string {
+export function charsetOf(contentType: string | null, bytes: Buffer): string {
   const declared =
     contentType?.match(/charset=["']?([\w-]+)/i)?.[1] ??
     bytes.subarray(0, 4096).toString('latin1').match(/<meta[^>]+charset=["']?([\w-]+)/i)?.[1]

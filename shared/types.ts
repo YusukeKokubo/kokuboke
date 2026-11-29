@@ -396,3 +396,84 @@ export interface NewsBook {
   /** 新しい順。 */
   revisions: NewsRevision[]
 }
+
+// --- 見張り（ページを定期的に見て、条件に合う変化を知らせる） ---
+
+/** 見回りの間隔（時間）。相手のサイトに迷惑をかけないよう、選べるのはこれだけ。 */
+export const WATCH_EVERY_HOURS = [3, 6, 12, 24] as const
+
+/** 見張り一件。URL の形で読み手（じゃらん・素のページ）が決まる。 */
+export interface Watch {
+  id: string
+  name: string
+  url: string
+  /** 何を知らせてほしいか。本人の言葉のまま AI に渡して判定させる。 */
+  condition: string
+  everyHours: number
+  enabled: boolean
+  createdAt: string
+}
+
+/** ページから読み取った一件。じゃらんなら宿一軒、素のページならページ全体で一件。 */
+export interface WatchItem {
+  /** 見回りをまたいで同じものを指す鍵。じゃらんは宿の番号。 */
+  key: string
+  title: string
+  url: string | null
+  /** 比べるための値段（円）。値段の無い読み手は null。 */
+  price: number | null
+  /** 値段の書きぶり。「45,320円/人（大人2名利用時）」。 */
+  priceLabel: string
+  /** AI に渡す補足。エリア、評価、プランなど。素のページは本文。 */
+  detail: string
+  image: string | null
+}
+
+/** 知らせた一件の中の一つ。 */
+export interface WatchHitItem {
+  key: string
+  title: string
+  url: string | null
+  price: number | null
+  priceLabel: string
+  /** 前に見たときの値段。初めて見たものは null。 */
+  previousPrice: number | null
+  /** AI が書いた、知らせる理由の一文。 */
+  reason: string
+  image: string | null
+}
+
+/** 知らせた記録。一回の見回りで一件。 */
+export interface WatchHit {
+  id: string
+  watchId: string
+  watchName: string
+  at: string
+  /** 通知に出した一行。 */
+  headline: string
+  items: WatchHitItem[]
+}
+
+/** 画面に出す見張り。設定に、最後に見た様子を足したもの。 */
+export interface WatchView extends Watch {
+  /** 読み手の名前。「じゃらん」「ページ」。 */
+  source: string
+  checkedAt: string | null
+  error: string | null
+  /** いまページに載っとる件数。 */
+  itemCount: number
+  checking: boolean
+}
+
+export interface WatchOverview {
+  watches: WatchView[]
+  /** 新しい順。 */
+  hits: WatchHit[]
+  hasDevice: boolean
+}
+
+/** 一件の見張りの、いまページに載っとるもの。読み取りが合っとるかを確かめる用。 */
+export interface WatchDetail {
+  watch: WatchView
+  items: WatchItem[]
+}

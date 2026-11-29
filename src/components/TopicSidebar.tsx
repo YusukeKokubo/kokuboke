@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ChevronDown, ChevronsDown, ChevronsUpDown, FileText, House, MessageSquarePlus, MoreHorizontal, Newspaper, NotebookPen, Tags, Trash2, UserRound } from 'lucide-react'
+import { ChevronDown, ChevronsDown, ChevronsUpDown, FileText, House, MessageSquarePlus, MoreHorizontal, Newspaper, NotebookPen, Radar, Tags, Trash2, UserRound } from 'lucide-react'
 import type { Tag, Topic } from '../../shared/types'
 import { topicLabel } from '@/lib/format'
 import { familySpace, personalSpace, useSpace, type Space } from '@/lib/space'
@@ -382,6 +382,18 @@ function SpaceSection({
               >
                 <Newspaper />
                 ニュース
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
+          {space.watch && (
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                isActive={atPath(pathname, space.watch)}
+                render={<Link to={space.watch} />}
+                onClick={() => setOpenMobile(false)}
+              >
+                <Radar />
+                見張り
               </SidebarMenuButton>
             </SidebarMenuItem>
           )}

@@ -47,6 +47,11 @@ CLI は **Claude Code** で、会話ごとに使うモデルを選べる。
     │   ├── revisions.jsonl    AI が帳面を直した記録。一件ずつ戻せる
     │   └── shelves/
     │       └── 2026-11-29.json  一日分の棚。カードへの反応もここに書く
+    ├── watch/                 見張り（ページを定期的に見て、条件に合う変化を知らせる）
+    │   ├── watches.json       見張りの一覧（URL・知らせてほしいこと・間隔）
+    │   ├── hits.jsonl         知らせた記録
+    │   └── state/
+    │       └── {id}.json      最後に読めた中身と、一件ごとの値段の覚え（30 日見なければ忘れる）
     ├── tags.json              タグ名 → 絵文字と棚
     ├── tags/
     │   └── 秋の旅行.md         タグの本文。ファイル名がタグ名
@@ -152,6 +157,16 @@ WebSearch / WebFetch を塞ぐ。選ばれた数枚だけ、サーバーが元�
 棚は 4 時の締めの後に作り、届けるのは設定の時刻。作るのに失敗したら 30 分空けて 3 回まで作り直す。
 見回りは日記と同じ `DIARY_SCHEDULER` の旗で動く。手元で確かめるだけなら、棚の画面の
 「今日の棚を作り直す」で裏で作れる（push はしない）。考えた筋と捨てた案は `docs/202611-news-digest.md`。
+
+### 見張り
+
+決まったページを間隔（3・6・12・24 時間）ごとに取りに行き、本人の言葉で書いた条件に合う変化があれば
+push で知らせる。個人だけで、共有スペースの経路は 404 を返す。
+
+ページは URL で選んだ読み手が読む。じゃらんの宿の一覧は宿ごとに名前・値段・プランを読み、ほかのページは本文を一件として読む。
+前に見たときと比べて、新しく載ったもの・値下がりしたもの（値段の無いページは本文が変わったもの）だけを CLI に渡し、
+知らせるかどうかを判定させる。変わり目が無ければ CLI は起こさない。夜（22〜7 時）は見に行かない。
+見回りは日記と同じ `DIARY_SCHEDULER` の旗で動く。考えた筋は `docs/202611-watch.md`。
 
 ## 開発
 
@@ -494,6 +509,9 @@ Firebase のプロジェクトを家庭用に一つ作り、次を揃える。
 | PUT | `/api/users/:user/news/settings` | `{ enabled, hour }` |
 | GET / PUT | `/api/users/:user/news/interests` | 関心の帳面と AI の直しの記録 |
 | POST | `/api/users/:user/news/revisions/:id/revert` | AI の直しを一件戻す |
+| GET / POST | `/api/users/:user/watch` | 見張りの一覧と知らせた記録 / 見張りを足す（足すとすぐ一回見る）。共有スペースは 404 |
+| GET / PUT / DELETE | `/api/users/:user/watch/:id` | 一件と、いま読めた中身 / 直す（URL を変えたら覚えを消す） / 消す |
+| POST | `/api/users/:user/watch/:id/check` | 裏で今すぐ見る（202）。終わりは GET の `checking` で見る |
 | GET | `/api/admin/diary` | 人ごとの「いまなにしとる」の設定と今日の予定。管理画面の鍵が要る |
 | PUT | `/api/admin/diary/:user` | 設定を変える。今日のまだ来ていない時刻を選び直す |
 | POST | `/api/admin/diary/:user/ask` | 予定を待たずに一通送る |

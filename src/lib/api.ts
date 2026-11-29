@@ -30,8 +30,15 @@ import type {
   Topic,
   UpdateResult,
   UpdateStatus,
+  Watch,
+  WatchDetail,
+  WatchOverview,
+  WatchView,
 } from '../../shared/types'
 import type { ConsultTurn } from '../../shared/tag-consult'
+
+/** 見張りを足す・直すときに送る分。id と作った時刻はサーバーが持つ。 */
+export type WatchInput = Pick<Watch, 'name' | 'url' | 'condition' | 'everyHours' | 'enabled'>
 
 async function unwrap<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error(await errorMessage(res))
@@ -261,6 +268,20 @@ export function spaceApi(base: string, author?: string) {
     saveNewsBook: (book: NewsInterests) => json.send<NewsBook>('PUT', `${base}/news/interests`, book),
 
     revertNewsRevision: (id: string) => json.send<NewsBook>('POST', `${base}/news/revisions/${path(id)}/revert`),
+
+    getWatches: () => json.get<WatchOverview>(`${base}/watch`),
+
+    getWatch: (id: string) => json.get<WatchDetail>(`${base}/watch/${path(id)}`),
+
+    /** 足すとすぐ一回見る。終わったかは getWatches の checking で見る。 */
+    addWatch: (input: WatchInput) => json.send<WatchView>('POST', `${base}/watch`, input),
+
+    saveWatch: (id: string, input: WatchInput) => json.send<WatchView>('PUT', `${base}/watch/${path(id)}`, input),
+
+    deleteWatch: (id: string) => json.send<void>('DELETE', `${base}/watch/${path(id)}`),
+
+    /** 裏で今すぐ見る。 */
+    checkWatch: (id: string) => json.send<{ checking: boolean }>('POST', `${base}/watch/${path(id)}/check`),
 
     getProfileProposal: () =>
       json.get<{ proposal: ProfileProposal | null }>(`${base}/profile/proposal`).then((doc) => doc.proposal),

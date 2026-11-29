@@ -26,6 +26,8 @@ export interface Space {
   diary?: string
   /** 朝のニュースのまとめへの経路。日記と同じく、共有スペースには無い。 */
   news?: string
+  /** 見張りへの経路。知らせは push で一人に届けるので、共有スペースには無い。 */
+  watch?: string
   title: string
   subtitle: string
   /** タグ一覧の見出し。家族か個人か、タイトルだけで分かるようにする。 */
@@ -124,6 +126,11 @@ export function newsBookHref(home: string): string {
   return `${newsHref(home)}/interests`
 }
 
+/** 見張りの一覧への経路。会話 id より先に置くので、`:id` に食われない。 */
+export function watchHref(home: string): string {
+  return `${home}/watch`
+}
+
 /** 個人のスペース記述子。Sidebar からも組み立てる。 */
 export function personalSpace(user: string): Space {
   const home = personalHome(user)
@@ -137,6 +144,7 @@ export function personalSpace(user: string): Space {
     organize: organizeHref(home),
     diary: diaryHref(home),
     news: newsHref(home),
+    watch: watchHref(home),
     title: user,
     subtitle: '会話',
     tagsTitle: `${user}のタグ`,

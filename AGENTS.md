@@ -57,6 +57,9 @@ cursor-agent は外した（経緯と、戻すときの落とし穴は `docs/202
 - `server/news/` — 朝のニュースのまとめ。RSS で候補を集め（`rss.ts`）、CLI に番号で選ばせて
   棚を作り、日曜に反応から関心の帳面を直す。見回りは日記と同じ `DIARY_SCHEDULER` で動く。
   考えた筋は `docs/202611-news-digest.md`
+- `server/watch/` — 見張り。ページを間隔ごとに取り、前回との変わり目だけ CLI に判定させて push する。
+  サイトごとの読み手は `sources/`（今はじゃらんと素のページ）。足すときは `sources/index.ts` に並べる。
+  見回りは日記と同じ `DIARY_SCHEDULER` で動く。考えた筋は `docs/202611-watch.md`
 - `server/routes/` — API。`server/store/` — data 配下の読み書き。パスの検査は `store/paths.ts` に集約
 - 個人のスペースと家族共有スペースは同じハンドラ・同じ画面で応える。違いは
   `server/routes/space.ts` と `src/lib/space.tsx` の記述子に集めてある。
