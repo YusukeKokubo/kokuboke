@@ -24,6 +24,9 @@ cursor-agent は外した（経緯と、戻すときの落とし穴は `docs/202
 すべて `mise exec --` を頭に付けて実行する。
 
 - `mise exec -- npm run dev` — Vite 5173 + API 3000。`.env` を読む（`USERS` は必須）
+- `mise exec -- npm run prod -- <status|deploy|logs|runs|api>` — 本番の管理 API を手元から叩く。
+  Access はサービストークンで通り、鍵は `.env.prod`（`.env` に書くと dev から起こす CLI に渡る）。
+  本番の画面を目で見るのは hanectl（WebKit）。普段使いのブラウザを触るので、使う前に一声かける
 - `mise exec -- npm run typecheck` / `... npm run lint` / `... npm test` / `... npm run build`
 - テストは `server/store/` と `server/agent/`、`server/diary/`、`server/news/`。`node --test` を tsx 経由で走らせる。
   それ以外の確認は typecheck と build、あとは実際に動かして見る

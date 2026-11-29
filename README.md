@@ -256,6 +256,23 @@ push して、`https://<公開の URL>/admin?key=<ADMIN_TOKEN>` を開いて
 一度開けばその端末に残る。合わない鍵では画面ごと 404 になる。押すと同居している
 Watchtower が GHCR から引っ張って、同じ設定・同じボリュームでコンテナを作り直す。
 
+手元からは `npm run prod -- deploy` でも同じことができる。main の先頭のビルドが
+済むのを待ってから更新を頼み、動いている版が main に追いつくまで見届ける。
+`status`（版のずれ）、`logs`（サーバーのログ）、`runs`（CLI の記録）、`api`（そのほかの API）もある。
+
+入口の Cloudflare Access は、人のログインの代わりにサービストークンで通す。
+Zero Trust の画面の Access → Service credentials でトークンを作り、kokuboke のアプリの
+ポリシーに Action が Service Auth で、そのトークンを Include に入れたものを足す。
+鍵は `.env` ではなく `.env.prod` に書く（gitignore）。`.env` は手元の dev が読み込み、
+そこから起こす Claude Code にも環境変数として渡るので、本番の鍵を混ぜない。
+
+```sh
+PROD_URL=https://<公開の URL>        # 省くと .env の CAPACITOR_SERVER_URL
+PROD_ADMIN_TOKEN=<本番の ADMIN_TOKEN>
+CF_ACCESS_CLIENT_ID=<…>.access
+CF_ACCESS_CLIENT_SECRET=<…>
+```
+
 定期の見回りはさせていない。話している最中に入れ替わると返事の流れが切れるので、
 いつ入れ替えるかは人が決める。押すまでは古いまま動き続けるだけで、放っておいて
 困ることはない。
