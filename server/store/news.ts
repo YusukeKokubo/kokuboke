@@ -195,7 +195,8 @@ function normalizeCard(raw: unknown): NewsCard | null {
     source: str(row.source),
     publishedAt: str(row.publishedAt) || null,
     excerpt: str(row.excerpt) || null,
-    reason: str(row.reason),
+    // 前の棚には画像が無い。画面に出すので http(s) のものだけ通す。
+    image: isHttpUrl(str(row.image)) ? str(row.image) : null,
     group: str(row.group),
     from: str(row.from),
     explore: row.explore === true,

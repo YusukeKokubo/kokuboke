@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises'
-import type { Message, NewsInterests, NewsShelf } from '../../shared/types'
+import type { Message, NewsCard, NewsInterests, NewsShelf } from '../../shared/types'
 import { localTime } from '../../shared/date'
 import { collectAgent, resolveModel, unfence } from '../agent'
 import { limiter } from '../agent/queue'
@@ -33,7 +33,8 @@ import {
   type Batch,
 } from './pick'
 import { evolvePrompt, newsSystemPrompt, pickPrompt, seedPrompt, type Clues } from './prompt'
-import { fetchFeed, googleNewsUrl } from './rss'
+import { fetchOgp, restoreTitle } from './ogp'
+import { bingNewsUrl, fetchFeed } from './rss'
 
 /** CLI を待つ上限。候補が多いぶん問いかけより長めに取る。 */
 const AGENT_TIMEOUT_MS = 4 * 60 * 1000
@@ -42,7 +43,7 @@ const AGENT_TIMEOUT_MS = 4 * 60 * 1000
 const MAX_PULLED = 12
 const MAX_PULLED_TRIALS = 4
 
-/** RSS を同時に引く数。Google に弾かれないよう控えめにする。 */
+/** RSS と元記事を同時に引く数。検索側に弾かれないよう控えめにする。 */
 const FETCH_PARALLEL = 3
 
 /** 前に出した記事を除くのに見る棚の日数と、日曜の直しに渡す日数。 */
@@ -148,7 +149,7 @@ async function pullBatches(book: NewsInterests): Promise<Batch[]> {
         fromName: interest.name,
         trial: interest.trial,
         kind: 'query',
-        items: await fetchFeed(googleNewsUrl(query)),
+        items: await fetchFeed(bingNewsUrl(query)),
       }))
     }
   }
@@ -156,6 +157,27 @@ async function pullBatches(book: NewsInterests): Promise<Batch[]> {
     jobs.push(async () => ({ from: feed.id, fromName: feed.name, trial: false, kind: 'feed', items: await fetchFeed(feed.url) }))
   }
   return fetchAll(jobs)
+}
+
+/** RSS の画像は http で来ることがある（Bing の News:Image）。https のページに出すので寄せる。 */
+function httpsOf(url: string | null | undefined): string | null {
+  return url ? url.replace(/^http:\/\//, 'https://') : null
+}
+
+/**
+ * 選んだカードの元記事を開いて、OGP の画像と、切れた見出しの元を取る。
+ * 引けなかったカードは RSS の画像と見出しのまま。
+ */
+async function withOgp(cards: NewsCard[]): Promise<NewsCard[]> {
+  const ogps = await fetchAll(cards.map((card) => () => fetchOgp(card.url)))
+  let found = 0
+  const out = cards.map((card, index) => {
+    const ogp = ogps[index]!
+    if (ogp.image) found++
+    return { ...card, title: restoreTitle(card.title, ogp.title, card.source), image: ogp.image ?? httpsOf(card.image) }
+  })
+  console.log(`[news] OGP の画像 ${found} / ${cards.length} 枚`)
+  return out
 }
 
 /**
@@ -176,8 +198,9 @@ export async function buildShelf(user: UserName, now = new Date()): Promise<News
   if (candidates.length === 0) throw new Error('候補が一件も引けませんでした')
 
   const raw = await runNewsAgent(user, pickPrompt({ now: nowLabel(now), clues, interests: book.interests, candidates }))
-  const cards = parsePick(raw, candidates)
-  if (cards.length === 0) throw new Error('AI が一枚も選びませんでした')
+  const picked = parsePick(raw, candidates)
+  if (picked.length === 0) throw new Error('AI が一枚も選びませんでした')
+  const cards = await withOgp(picked)
 
   // 作っている間に画面から開かれたり、前の棚が残っていたりしても、届けた印と開いた印は守る。
   const previous = await readShelf(user, date)
@@ -247,7 +270,6 @@ export async function talkAbout(user: UserName, date: string, cardId: string): P
   const lines = [
     `今朝のまとめから: [${card.title}](${card.url})（${card.source}）`,
     card.excerpt ? `\n> ${card.excerpt}` : '',
-    card.reason ? `\n選んだわけ: ${card.reason}` : '',
     '\nこの話、どう思う？',
   ]
   const message: Message = {

@@ -14,9 +14,6 @@ const PER_QUERY = 6
 const PER_FEED = 12
 const MAX_CANDIDATES = 150
 
-/** 理由の一言の長さ。カードに一行で収める。 */
-const REASON_CHARS = 80
-
 export interface Candidate extends FeedItem {
   /** AI に渡す番号。返事はこの番号だけで受ける。 */
   n: number
@@ -137,7 +134,7 @@ export function parsePick(raw: string, candidates: Candidate[]): NewsCard[] {
       source: candidate.source,
       publishedAt: candidate.publishedAt,
       excerpt: candidate.excerpt,
-      reason: clip(str(row.reason), REASON_CHARS),
+      image: candidate.image,
       group: clip(str(row.group), 20) || candidate.fromName,
       from: candidate.from,
       explore: row.explore === true || candidate.trial,

@@ -335,14 +335,14 @@ export type NewsReaction = 'more' | 'less'
 export interface NewsCard {
   id: string
   title: string
-  /** 元記事、または Google News の飛び先。AI には書かせず、候補から引き直す。 */
+  /** 元記事。AI には書かせず、候補から引き直す。前は Google News の飛び先が入っていた棚もある。 */
   url: string
   source: string
   publishedAt: string | null
-  /** RSS の抜粋。Google News の検索には無い。 */
+  /** RSS の抜粋。 */
   excerpt: string | null
-  /** なんで選んだかの一言。 */
-  reason: string
+  /** 元記事の OGP の画像。取れなければ RSS に付いてきた画像。前の棚には無い。 */
+  image?: string | null
   /** 並べる見出し。おおむね関心の名前。 */
   group: string
   /** どこから来たか。関心の id か、RSS の id。 */

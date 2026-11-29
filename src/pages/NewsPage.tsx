@@ -317,10 +317,29 @@ function Card({
   onOpen: () => void
   onTalk: () => void
 }) {
+  // 媒体によっては直リンクの画像を弾く。出なかったら枠ごと畳む。
+  const [imageFailed, setImageFailed] = useState(false)
   return (
-    <article className={cn('bg-card flex flex-col gap-1.5 rounded-xl border px-3.5 py-3', card.reaction === 'less' && 'opacity-60')}>
+    <article
+      className={cn('bg-card flex flex-col gap-1.5 overflow-hidden rounded-xl border px-3.5 py-3', card.reaction === 'less' && 'opacity-60')}
+    >
+      {card.image && !imageFailed && (
+        <a href={card.url} target="_blank" rel="noopener noreferrer" onClick={onOpen} tabIndex={-1} aria-hidden className="-mx-3.5 -mt-3 mb-1">
+          <img
+            src={card.image}
+            alt=""
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            onError={() => setImageFailed(true)}
+            className="bg-muted aspect-[1.91/1] w-full object-cover"
+          />
+        </a>
+      )}
       <div className="text-muted-foreground flex items-center justify-between gap-2 text-xs">
-        <span className="truncate">{card.source}</span>
+        <span className="flex min-w-0 items-center gap-1">
+          {card.explore && <Compass className="text-primary size-3 shrink-0" aria-label="探り" />}
+          <span className="truncate">{card.source}</span>
+        </span>
         <span className="shrink-0 tabular-nums">{timeLabel(card.publishedAt)}</span>
       </div>
       <a
@@ -333,12 +352,6 @@ function Card({
         {card.title}
       </a>
       {card.excerpt && <p className="text-muted-foreground line-clamp-3 text-xs leading-relaxed">{card.excerpt}</p>}
-      {card.reason && (
-        <p className="border-primary/60 flex items-start gap-1 border-l-2 pl-2 text-xs">
-          {card.explore && <Compass className="text-primary mt-0.5 size-3 shrink-0" aria-label="探り" />}
-          <span>{card.reason}</span>
-        </p>
-      )}
       <div className="flex items-center gap-1 pt-0.5">
         <Button
           variant={card.reaction === 'more' ? 'secondary' : 'ghost'}

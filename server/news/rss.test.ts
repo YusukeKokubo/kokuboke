@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parseFeed } from './rss'
+import { parseFeed, stripSiteName, unwrapLink } from './rss'
 
 test('Google News: 見出し末尾の媒体名を落とし、見出しの繰り返しは抜粋にしない', () => {
   const xml = `<?xml version="1.0"?><rss version="2.0"><channel><title>"x" - Google ニュース</title>
@@ -56,4 +56,29 @@ test('写真ページの頭の「画像N / M＞」を落とす', () => {
   const google = `<rss version="2.0"><channel><title>t</title><item><title>画像1 / 4＞店 - 媒体</title><link>https://x/1</link>
     <description>&lt;a&gt;画像1 / 4＞店&lt;/a&gt; 媒体</description><source url="https://m">媒体</source></item></channel></rss>`
   assert.equal(parseFeed(google)[0]?.excerpt, null)
+})
+
+test('Bing: 飛び先から元記事の URL を取り出し、News:Source と News:Image を読む', () => {
+  const xml = `<?xml version="1.0"?><rss version="2.0" xmlns:News="https://www.bing.com/news"><channel><title>x - Bingニュース</title>
+    <item><title>電動アシスト自転車の売れ行き ...</title>
+    <link>http://www.bing.com/news/apiclick.aspx?ref=FexRss&amp;aid=&amp;url=https%3a%2f%2fwww.example.jp%2fnews%2f1%2f&amp;mkt=ja-jp</link>
+    <description>【新聞】 市場が好調だ。</description><pubDate>Wed, 25 Nov 2026 21:00:00 GMT</pubDate>
+    <News:Source>例の新聞</News:Source><News:Image>http://www.bing.com/th?id=ONUT.x&amp;pid=News</News:Image></item></channel></rss>`
+  const [item] = parseFeed(xml)
+  assert.equal(item?.url, 'https://www.example.jp/news/1/')
+  assert.equal(item?.source, '例の新聞')
+  assert.equal(item?.image, 'http://www.bing.com/th?id=ONUT.x&pid=News')
+  assert.equal(item?.excerpt, '【新聞】 市場が好調だ。')
+})
+
+test('元記事の URL が読めない飛び先は、そのまま残す', () => {
+  assert.equal(unwrapLink('http://www.bing.com/news/apiclick.aspx?url=javascript%3aalert(1)'), 'http://www.bing.com/news/apiclick.aspx?url=javascript%3aalert(1)')
+  assert.equal(unwrapLink('https://example.com/a?url=https%3a%2f%2fother'), 'https://example.com/a?url=https%3a%2f%2fother')
+})
+
+test('見出しの末尾のサイト名は、区切りの後ろに媒体名があるときだけ落とす', () => {
+  assert.equal(stripSiteName('海の足湯へ！ | 【モトメガネ】バイク・オートバイ|自動車・クルマ', 'モトメガネ'), '海の足湯へ！')
+  assert.equal(stripSiteName('e-MTB を公開 | 【公式】モノマックス（MonoMax）｜付録', 'monomax'), 'e-MTB を公開')
+  assert.equal(stripSiteName('新型が出た - A - 媒体', '媒体'), '新型が出た - A')
+  assert.equal(stripSiteName('A - B の話', '媒体'), 'A - B の話')
 })

@@ -7,6 +7,8 @@ export interface FeedItem {
   source: string
   publishedAt: string | null
   excerpt: string | null
+  /** RSS に付いてくる画像（Bing の News:Image、enclosure、media:thumbnail）。棚では OGP の画像が取れなければこれを使う。 */
+  image: string | null
 }
 
 /** 抜粋の長さ。AI に渡す候補が多いので短く切る。 */
@@ -69,12 +71,60 @@ function rssLink(links: unknown): string {
 }
 
 /**
- * Google News の見出しは末尾に「 - 媒体名」が付く。媒体名は source にあるので落とす。
- * 見出しの中の「 - 」は残すため、末尾が媒体名と一致するときだけ切る。
+ * Bing ニュースの link は Bing を経由する飛び先で、元記事の URL は url= に入っている。
+ * そこから元記事を取り出す。Bing 以外はそのまま返す。
  */
-function stripSource(title: string, source: string): string {
-  const suffix = ` - ${source}`
-  return source && title.endsWith(suffix) ? title.slice(0, -suffix.length) : title
+export function unwrapLink(link: string): string {
+  try {
+    const url = new URL(link)
+    if (!url.hostname.endsWith('bing.com') || !url.pathname.includes('apiclick')) return link
+    const target = url.searchParams.get('url')
+    return target && /^https?:\/\//.test(target) ? target : link
+  } catch {
+    return link
+  }
+}
+
+function attr(value: unknown, name: string): string {
+  return value && typeof value === 'object' && typeof (value as Record<string, unknown>)[name] === 'string'
+    ? ((value as Record<string, unknown>)[name] as string)
+    : ''
+}
+
+/** 一件に付いてくる画像。Bing は News:Image、ほかは enclosure か media の画像。 */
+function itemImage(item: Record<string, unknown>): string | null {
+  const enclosure = item.enclosure
+  const candidates = [
+    text(item['News:Image']),
+    attr(item['media:thumbnail'], '@url'),
+    attr(item['media:content'], '@medium') === 'image' || /^image\//.test(attr(item['media:content'], '@type'))
+      ? attr(item['media:content'], '@url')
+      : '',
+    /^image\//.test(attr(enclosure, '@type')) ? attr(enclosure, '@url') : '',
+  ]
+  const found = candidates.map((value) => value.trim()).find((value) => /^https?:\/\//.test(value))
+  return found ?? null
+}
+
+function fold(value: string): string {
+  return value.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
+}
+
+/**
+ * 見出しの末尾に付いてくるサイト名を落とす。媒体名は source にあるので要らない。
+ * Google News は「 - 媒体名」、Bing はページの題のまま「 | 【モトメガネ】バイク・オートバイ|…」が来る。
+ * 見出しの中の「 - 」「 | 」は残すため、区切りから後ろに媒体名が入っているときだけ切る。
+ */
+export function stripSiteName(title: string, source: string): string {
+  const key = fold(source)
+  if (!key) return title
+  // 後ろの区切りから見る。「A - B - 媒体」の「 - B」は見出しの内。
+  const matches = [...title.matchAll(/\s+[-|｜–—]\s+/g)].reverse()
+  for (const match of matches) {
+    const head = title.slice(0, match.index).trim()
+    if (head && fold(title.slice(match.index)).includes(key)) return head
+  }
+  return title
 }
 
 /** 写真ページの見出しは頭に「画像19 / 43＞」「＜画像8 / 11＞」が付いてくる。記事の見出しではないので落とす。 */
@@ -84,7 +134,7 @@ function stripGallery(title: string): string {
 
 /**
  * RSS 2.0・RSS 1.0（RDF）・Atom を読む。どれでもなければ空。
- * 媒体名は一件ごとの source（Google News）、無ければ RSS 自体の題を使う。
+ * 媒体名は一件ごとの source か News:Source（Bing）、無ければ RSS 自体の題を使う。
  */
 export function parseFeed(xml: string): FeedItem[] {
   let doc: Record<string, unknown>
@@ -106,9 +156,9 @@ export function parseFeed(xml: string): FeedItem[] {
     // RSS 2.0 は channel の中、RSS 1.0 は channel と並んで item が来る。
     const items = (rss ? channel?.item : rdf?.item) as Record<string, unknown>[] | undefined
     for (const item of items ?? []) {
-      const source = text(item.source).trim() || channelTitle
-      const title = stripGallery(stripSource(plain(text(item.title)), source))
-      const url = rssLink(item.link).trim()
+      const source = text(item.source).trim() || text(item['News:Source']).trim() || channelTitle
+      const title = stripGallery(stripSiteName(plain(text(item.title)), source))
+      const url = unwrapLink(rssLink(item.link).trim())
       if (!title || !url) continue
       out.push({
         title,
@@ -116,6 +166,7 @@ export function parseFeed(xml: string): FeedItem[] {
         source,
         publishedAt: dateOf(text(item.pubDate) || text(item['dc:date'])),
         excerpt: excerptOf(text(item.description), title),
+        image: itemImage(item),
       })
     }
     return out
@@ -133,6 +184,7 @@ export function parseFeed(xml: string): FeedItem[] {
         source: feedTitle,
         publishedAt: dateOf(text(entry.published) || text(entry.updated)),
         excerpt: excerptOf(text(entry.summary) || text(entry.content), title),
+        image: null,
       })
     }
   }
@@ -140,10 +192,14 @@ export function parseFeed(xml: string): FeedItem[] {
   return out
 }
 
-/** Google News の検索の RSS。when:1d で一日以内に絞る。 */
-export function googleNewsUrl(query: string): string {
-  const q = encodeURIComponent(`${query} when:1d`)
-  return `https://news.google.com/rss/search?q=${q}&hl=ja&gl=JP&ceid=JP:ja`
+/**
+ * Bing ニュースの検索の RSS。interval="7" で一日以内に絞る。
+ * Google ニュースの検索は捨てた。link が Google を経由する飛び先で、元記事の URL がサーバーから取れない。
+ */
+export function bingNewsUrl(query: string): string {
+  const q = encodeURIComponent(query)
+  const qft = encodeURIComponent('interval="7"')
+  return `https://www.bing.com/news/search?q=${q}&format=rss&setlang=ja&cc=JP&qft=${qft}`
 }
 
 /** 引けなければ空を返す。一つ落ちても棚は作る。 */

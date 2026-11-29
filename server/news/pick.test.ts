@@ -15,6 +15,7 @@ function item(title: string, url: string, hoursAgo = 2) {
     source: '媒体',
     publishedAt: new Date(NOW.getTime() - hoursAgo * 3600 * 1000).toISOString(),
     excerpt: null,
+    image: null,
   }
 }
 
@@ -76,18 +77,18 @@ describe('parsePick', () => {
     const cards = parsePick(
       `はい\n${JSON.stringify({
         cards: [
-          { n: 2, group: '自転車', reason: 'この前話していた', url: 'https://evil/' },
-          { n: 9, reason: '無い番号' },
-          { n: 2, reason: '重なり' },
-          { n: '1', reason: '文字の番号' },
+          { n: 2, group: '自転車', url: 'https://evil/' },
+          { n: 9, group: '無い番号' },
+          { n: 2, group: '重なり' },
+          { n: '1', group: '文字の番号' },
         ],
       })}`,
       candidates,
     )
     assert.deepEqual(
-      cards.map((card) => [card.title, card.url, card.reason]),
+      cards.map((card) => [card.title, card.url, card.group]),
       [
-        ['二', 'https://x/2', 'この前話していた'],
+        ['二', 'https://x/2', '自転車'],
         ['一', 'https://x/1', '文字の番号'],
       ],
     )
@@ -148,7 +149,6 @@ describe('interestStats / seenOf', () => {
     source: '',
     publishedAt: null,
     excerpt: null,
-    reason: '',
     group: '',
     from,
     explore: false,
