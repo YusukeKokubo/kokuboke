@@ -15,8 +15,8 @@ import {
   readShelf,
   recentShelves,
   updateCard,
+  updateShelf,
   writeInterests,
-  writeShelf,
 } from '../store/news'
 import { newsDir, type UserName } from '../store/paths'
 import { listTags } from '../store/tag'
@@ -203,10 +203,12 @@ export async function buildShelf(user: UserName, now = new Date()): Promise<News
   const cards = await withOgp(picked)
 
   // 作っている間に画面から開かれたり、前の棚が残っていたりしても、届けた印と開いた印は守る。
-  const previous = await readShelf(user, date)
-  const shelf: NewsShelf = { date, builtAt: new Date().toISOString(), cards }
-  if (previous?.delivered) shelf.delivered = previous.delivered
-  await writeShelf(user, shelf)
+  const shelf = (await updateShelf(user, date, (previous) => {
+    const next: NewsShelf = { date, builtAt: new Date().toISOString(), cards }
+    if (previous?.delivered) next.delivered = previous.delivered
+    if (previous?.viewedAt) next.viewedAt = previous.viewedAt
+    return next
+  }))!
   console.log(`[news] ${user} の ${date} の棚を作った（${cards.length} 枚）`)
   return shelf
 }

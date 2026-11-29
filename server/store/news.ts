@@ -253,22 +253,53 @@ export async function recentShelves(user: UserName, count: number): Promise<News
   return out
 }
 
+/** 棚ごとの書き込みの列。サーバーは一つのプロセスなので、メモリーで足りる。 */
+const shelfQueues = new Map<string, Promise<unknown>>()
+
 /**
- * 一枚のカードを書き換える。棚を読み直してから書くので、
- * 画面からの反応と見回りの書き戻しが重なっても、片方を消さない。
+ * 棚を読んで直して書き戻す。同じ棚への書き込みは一つずつ通す。
+ * 続けて二枚のカードに反応すると、二つとも同じ古い棚を読み、後から書いた方が先の分を消していた。
+ * change が null を返したら書かない。返すのは書いた棚（書かなければ読んだ棚）。
  */
+export async function updateShelf(
+  user: UserName,
+  date: string,
+  change: (shelf: NewsShelf | null) => NewsShelf | null,
+): Promise<NewsShelf | null> {
+  const key = `${user}/${date}`
+  const run = async () => {
+    const current = await readShelf(user, date)
+    const next = change(current)
+    if (!next) return current
+    await writeShelf(user, next)
+    return next
+  }
+  const previous = shelfQueues.get(key) ?? Promise.resolve()
+  const result = previous.catch(() => {}).then(run)
+  shelfQueues.set(key, result)
+  try {
+    return await result
+  } finally {
+    if (shelfQueues.get(key) === result) shelfQueues.delete(key)
+  }
+}
+
+/** 一枚のカードを書き換える。棚の書き込みの列に並ぶので、ほかの書き込みと重なっても片方を消さない。 */
 export async function updateCard(
   user: UserName,
   date: string,
   cardId: string,
   change: (card: NewsCard) => void,
 ): Promise<NewsCard | null> {
-  const shelf = await readShelf(user, date)
-  const card = shelf?.cards.find((item) => item.id === cardId)
-  if (!shelf || !card) return null
-  change(card)
-  await writeShelf(user, shelf)
-  return card
+  let updated: NewsCard | null = null
+  await updateShelf(user, date, (shelf) => {
+    const card = shelf?.cards.find((item) => item.id === cardId)
+    if (!shelf || !card) return null
+    change(card)
+    updated = card
+    return shelf
+  })
+  return updated
 }
 
 // --- 帳面の直しの記録 ---

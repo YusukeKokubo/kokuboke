@@ -1,7 +1,7 @@
 import { config } from '../config'
 import { diaryDateOf, weekdayOf } from '../diary/clock'
 import { listDeviceTokens } from '../store/device'
-import { readInterests, readNewsSettings, readShelf, writeShelf } from '../store/news'
+import { readInterests, readNewsSettings, readShelf, updateShelf } from '../store/news'
 import { assertUser, type UserName } from '../store/paths'
 import { buildShelf, deliverShelf, evolveInterests } from './jobs'
 
@@ -65,8 +65,7 @@ export async function tickNews(user: UserName, now = new Date()): Promise<void> 
   const late = hour >= settings.hour + LATE_HOURS
   const sent = late ? 0 : await deliverShelf(user, shelf)
   // 送ったあとに画面から開かれていることがあるので、読み直して印だけ足す。
-  const latest = (await readShelf(user, today)) ?? shelf
-  await writeShelf(user, { ...latest, delivered: { at: now.toISOString(), skipped: late } })
+  await updateShelf(user, today, (latest) => ({ ...(latest ?? shelf), delivered: { at: now.toISOString(), skipped: late } }))
   console.log(late ? `[news] ${user} の ${today} は遅れたので届けなかった` : `[news] ${user} に今朝のまとめを届けた（端末 ${sent}）`)
 }
 

@@ -15,9 +15,9 @@ import {
   readRevisions,
   readShelf,
   updateCard,
+  updateShelf,
   writeInterests,
   writeNewsSettings,
-  writeShelf,
 } from '../store/news'
 import { resolveSpace, spacePaths, type Space } from './space'
 
@@ -59,9 +59,10 @@ news.on('GET', spacePaths('/news/shelves/:date'), async (c) => {
 /** 棚を開いた印。開いていない日のカードは、日曜の直しで外れとして数えない。 */
 news.on('POST', spacePaths('/news/shelves/:date/viewed'), async (c) => {
   const { user } = newsSpace(c)
-  const shelf = await readShelf(user, assertDiaryDate(c.req.param('date') ?? ''))
+  const shelf = await updateShelf(user, assertDiaryDate(c.req.param('date') ?? ''), (current) =>
+    current && !current.viewedAt ? { ...current, viewedAt: new Date().toISOString() } : null,
+  )
   if (!shelf) throw new NotFoundError('その日の棚は無いよ')
-  if (!shelf.viewedAt) await writeShelf(user, { ...shelf, viewedAt: new Date().toISOString() })
   return c.body(null, 204)
 })
 

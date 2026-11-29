@@ -136,9 +136,15 @@ function ShelfView() {
   async function react(card: NewsCard, reaction: NewsReaction) {
     if (!shelf) return
     const next = card.reaction === reaction ? null : reaction
+    // 押した瞬間に変える。サーバーを待つと、押しても何も起きんように見える。
+    const optimistic = { ...card }
+    if (next) optimistic.reaction = next
+    else delete optimistic.reaction
+    patchCard(optimistic)
     try {
       patchCard(await space.api.reactNews(shelf.date, card.id, next))
     } catch (cause) {
+      patchCard(card)
       setError(cause instanceof Error ? cause.message : '残せませんでした')
     }
   }
@@ -236,7 +242,12 @@ function ShelfView() {
       )}
 
       {groups.length > 1 && (
-        <div role="tablist" aria-label="ジャンル" className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1">
+        <div
+          role="tablist"
+          aria-label="ジャンル"
+          // スマホは指で横に送るので、中身に重なるスクロールバーは隠す。広い画面は折り返して全部見せる。
+          className="-mx-3 flex gap-1.5 overflow-x-auto px-3 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden"
+        >
           {[{ name: null, count: shelf?.cards.length ?? 0 }, ...groups.map((group) => ({ name: group.name, count: group.cards.length }))].map(
             (tab) => (
               <button
@@ -383,21 +394,23 @@ function Card({
       {card.excerpt && <p className="text-muted-foreground line-clamp-3 text-xs leading-relaxed">{card.excerpt}</p>}
       <div className="flex items-center gap-1 pt-0.5">
         <Button
-          variant={card.reaction === 'more' ? 'secondary' : 'ghost'}
+          variant="ghost"
           size="xs"
           onClick={() => onReact('more')}
           aria-pressed={card.reaction === 'more'}
+          className={cn(card.reaction === 'more' && 'bg-primary/15 text-primary hover:bg-primary/20 hover:text-primary')}
         >
-          <ThumbsUp />
+          <ThumbsUp className={cn(card.reaction === 'more' && 'fill-current')} />
           もっと
         </Button>
         <Button
-          variant={card.reaction === 'less' ? 'secondary' : 'ghost'}
+          variant="ghost"
           size="xs"
           onClick={() => onReact('less')}
           aria-pressed={card.reaction === 'less'}
+          className={cn(card.reaction === 'less' && 'bg-muted text-foreground')}
         >
-          <ThumbsDown />
+          <ThumbsDown className={cn(card.reaction === 'less' && 'fill-current')} />
           もういい
         </Button>
         <Button variant="ghost" size="xs" className="ml-auto" onClick={onTalk} disabled={talking}>
@@ -405,6 +418,11 @@ function Card({
           {card.talkedTopic ? '会話へ' : 'この話をする'}
         </Button>
       </div>
+      {card.reaction && (
+        <p className="text-muted-foreground px-1 text-xs" role="status">
+          {card.reaction === 'more' ? 'この手の話を増やすよ（日曜に反映）' : 'この手の話は減らすよ（日曜に反映）'}
+        </p>
+      )}
     </article>
   )
 }
