@@ -14,8 +14,7 @@ import {
   removeWatch,
   updateWatch,
 } from '../store/watch'
-import { isChecking, startCheck } from '../watch/jobs'
-import { sourceOf } from '../watch/sources'
+import { startWatch, workOf } from '../watch/jobs'
 import { resolveSpace, spacePaths, type Space } from './space'
 
 export const watch = new Hono()
@@ -31,11 +30,10 @@ async function viewOf(user: UserName, row: Watch): Promise<WatchView> {
   const state = await readWatchState(user, row.id)
   return {
     ...row,
-    source: sourceOf(row.url).name,
     checkedAt: state.checkedAt,
     error: state.error,
     itemCount: state.items.length,
-    checking: isChecking(user, row.id),
+    working: workOf(user, row.id),
   }
 }
 
@@ -49,11 +47,11 @@ watch.on('GET', spacePaths('/watch'), async (c) => {
   })
 })
 
-/** 足したらすぐ一回見る。読み手が合っとるか、その場で分かるように。 */
+/** 足したらすぐ、見に行くページを探して一回見る。数分かかるので裏で回す。 */
 watch.on('POST', spacePaths('/watch'), async (c) => {
   const { user } = watchSpace(c)
   const created = await addWatch(user, assertWatchInput(await readJson(c.req.raw)))
-  startCheck(user, created)
+  startWatch(user, created)
   return c.json(await viewOf(user, created), 201)
 })
 
@@ -64,13 +62,11 @@ watch.on('GET', spacePaths('/watch/:id'), async (c) => {
   return c.json<WatchDetail>({ watch: await viewOf(user, row), items: state.items })
 })
 
+/** 直す。頼みごとを変えたら、見に行くページを探し直す。 */
 watch.on('PUT', spacePaths('/watch/:id'), async (c) => {
   const { user } = watchSpace(c)
-  const id = c.req.param('id') ?? ''
-  const before = await readWatch(user, id)
-  const updated = await updateWatch(user, id, assertWatchInput(await readJson(c.req.raw)))
-  // URL を変えたら覚えは消えとるので、すぐ見直す。
-  if (updated.url !== before.url && updated.enabled) startCheck(user, updated)
+  const { watch: updated, refind } = await updateWatch(user, c.req.param('id') ?? '', assertWatchInput(await readJson(c.req.raw)))
+  if (refind && updated.enabled) startWatch(user, updated)
   return c.json(await viewOf(user, updated))
 })
 
@@ -80,10 +76,17 @@ watch.on('DELETE', spacePaths('/watch/:id'), async (c) => {
   return c.body(null, 204)
 })
 
-/** 今すぐ見る。数分かかるので裏で見て、画面は GET の checking を見て待つ。 */
+/** 今すぐ見る。ページがまだ決まっていなければ先に探す。画面は GET の working を見て待つ。 */
 watch.on('POST', spacePaths('/watch/:id/check'), async (c) => {
   const { user } = watchSpace(c)
-  startCheck(user, await readWatch(user, c.req.param('id') ?? ''))
+  startWatch(user, await readWatch(user, c.req.param('id') ?? ''))
   // 本文の無い 202 は、画面が JSON として読もうとして落ちる。
-  return c.json({ checking: true }, 202)
+  return c.json({ working: true }, 202)
+})
+
+/** 見に行くページを探し直す。前のページの覚えは消える。 */
+watch.on('POST', spacePaths('/watch/:id/find'), async (c) => {
+  const { user } = watchSpace(c)
+  startWatch(user, await readWatch(user, c.req.param('id') ?? ''), { refind: true })
+  return c.json({ working: true }, 202)
 })

@@ -10,14 +10,16 @@ export const MAX_WATCHES = 10
 /** 知らせた記録を画面に返す件数。 */
 export const HITS_SHOWN = 50
 
-/** これだけの日数ページに出てこなかったものは忘れる。戻ってきたら「新しく載った」になる。 */
+/** 頼みごとの長さ。 */
+export const MAX_REQUEST = 400
+
+/** これだけの日数見かけなかったものは忘れる。戻ってきたら「初めて見た」になる。 */
 const FORGET_DAYS = 30
 
 /** 前に見たものの覚え。値下がりと、初めて見たものを見分けるのに使う。 */
 export interface KnownItem {
   title: string
   price: number | null
-  detail: string
   seenAt: string
 }
 
@@ -25,13 +27,17 @@ export interface KnownItem {
 export interface WatchState {
   checkedAt: string | null
   error: string | null
-  /** 最後に読めたときにページに載っとったもの。 */
+  /** 最後に AI に読ませたページの本文の指紋。同じなら次は AI を起こさない。 */
+  textHash: string | null
+  /** 最後に拾い出したもの。 */
   items: WatchItem[]
   /** 鍵ごとの覚え。 */
   known: Record<string, KnownItem>
 }
 
-const EMPTY_STATE: WatchState = { checkedAt: null, error: null, items: [], known: {} }
+function emptyState(): WatchState {
+  return { checkedAt: null, error: null, textHash: null, items: [], known: {} }
+}
 
 function watchesFile(user: UserName): string {
   return path.join(watchDir(user), 'watches.json')
@@ -84,7 +90,7 @@ async function serialize<T>(key: string, run: () => Promise<T>): Promise<T> {
 
 // --- 見張りの一覧 ---
 
-function isHttpUrl(value: string): boolean {
+export function isHttpUrl(value: string): boolean {
   try {
     const url = new URL(value)
     return url.protocol === 'https:' || url.protocol === 'http:'
@@ -97,16 +103,25 @@ function isEvery(value: unknown): value is number {
   return typeof value === 'number' && (WATCH_EVERY_HOURS as readonly number[]).includes(value)
 }
 
+/** 頼みごとの頭から名前を作る。名前を空にしたときと、AI が名前を付けられなかったとき。 */
+export function nameOf(request: string): string {
+  const line = request.split('\n')[0]!.trim()
+  return [...line].length > 20 ? `${[...line].slice(0, 20).join('')}…` : line
+}
+
 function normalizeWatch(raw: unknown): Watch | null {
   const row = record(raw)
   const id = str(row.id)
   const url = str(row.url)
-  if (!id || !isHttpUrl(url)) return null
+  // 前の版は URL を本人が貼り、頼みごとを condition に持っていた。そのまま読めるようにする。
+  const request = (str(row.request) || str(row.condition)).slice(0, MAX_REQUEST)
+  if (!id || !request) return null
   return {
     id,
-    name: str(row.name).slice(0, 40) || new URL(url).hostname,
-    url,
-    condition: str(row.condition).slice(0, 400),
+    name: str(row.name).slice(0, 40) || nameOf(request),
+    request,
+    url: isHttpUrl(url) ? url : null,
+    urlNote: str(row.urlNote).slice(0, 200),
     everyHours: isEvery(row.everyHours) ? row.everyHours : 12,
     enabled: row.enabled !== false,
     createdAt: str(row.createdAt) || new Date().toISOString(),
@@ -129,47 +144,75 @@ export async function readWatch(user: UserName, id: string): Promise<Watch> {
   return watch
 }
 
-/** 画面から来た値。直さずに弾く。id と作った時刻はサーバーが持つ。 */
-export function assertWatchInput(raw: unknown): Pick<Watch, 'name' | 'url' | 'condition' | 'everyHours' | 'enabled'> {
+/** 画面から送られてくる分。見に行くページは AI が決めるので、ここには無い。 */
+export type WatchInput = Pick<Watch, 'name' | 'request' | 'everyHours' | 'enabled'>
+
+/** 画面から来た値。直さずに弾く。名前は空でよい（AI が付ける）。 */
+export function assertWatchInput(raw: unknown): WatchInput {
   const row = record(raw)
   const name = str(row.name)
-  const url = str(row.url)
-  const condition = str(row.condition)
-  if (!name || [...name].length > 40) throw new BadRequestError('名前は 1〜40 字で付けてね')
-  if (!isHttpUrl(url)) throw new BadRequestError('URL は http か https で始まるものにしてね')
-  if (!condition || [...condition].length > 400) throw new BadRequestError('知らせてほしいことは 1〜400 字で書いてね')
+  const request = str(row.request)
+  if ([...name].length > 40) throw new BadRequestError('名前は 40 字までにしてね')
+  if (!request || [...request].length > MAX_REQUEST) throw new BadRequestError(`見張ってほしいことは 1〜${MAX_REQUEST} 字で書いてね`)
   if (!isEvery(row.everyHours)) throw new BadRequestError(`見る間隔は ${WATCH_EVERY_HOURS.join(' / ')} 時間から選んでね`)
   if (typeof row.enabled !== 'boolean') throw new BadRequestError('見張りの形が不正です')
-  return { name, url, condition, everyHours: row.everyHours, enabled: row.enabled }
+  return { name, request, everyHours: row.everyHours, enabled: row.enabled }
 }
 
-export async function addWatch(user: UserName, input: ReturnType<typeof assertWatchInput>): Promise<Watch> {
+/** 足す。見に行くページはまだ決まっていない（AI が探す）。 */
+export async function addWatch(user: UserName, input: WatchInput): Promise<Watch> {
   return serialize(watchesFile(user), async () => {
     const watches = await readWatches(user)
     if (watches.length >= MAX_WATCHES) throw new BadRequestError(`見張りは ${MAX_WATCHES} 件までだよ`)
-    const watch: Watch = { id: crypto.randomUUID().slice(0, 8), ...input, createdAt: new Date().toISOString() }
+    const watch: Watch = {
+      id: crypto.randomUUID().slice(0, 8),
+      name: input.name || nameOf(input.request),
+      request: input.request,
+      url: null,
+      urlNote: '',
+      everyHours: input.everyHours,
+      enabled: input.enabled,
+      createdAt: new Date().toISOString(),
+    }
     await writeWatches(user, [...watches, watch])
     return watch
   })
 }
 
-/**
- * 直す。URL を変えたら、前のページの覚えは別のものなので消す
- * （残すと、違う検索の宿がまとめて「値下がり」に見える）。
- */
-export async function updateWatch(user: UserName, id: string, input: ReturnType<typeof assertWatchInput>): Promise<Watch> {
+/** 読んで直して書き戻す。見つからなければ投げる。 */
+export async function changeWatch(user: UserName, id: string, change: (watch: Watch) => Watch): Promise<Watch> {
   return serialize(watchesFile(user), async () => {
     const watches = await readWatches(user)
     const current = watches.find((row) => row.id === id)
     if (!current) throw new NotFoundError('その見張りは見つからないよ')
-    const next: Watch = { ...current, ...input }
+    const next = change(current)
     await writeWatches(
       user,
       watches.map((row) => (row.id === id ? next : row)),
     )
-    if (next.url !== current.url) await fs.rm(stateFile(user, id), { force: true })
     return next
   })
+}
+
+/**
+ * 画面から直す。頼みごとを変えたら、見に行くページも前の覚えも別物になるので、ページを外して覚えを消す
+ * （呼んだ側が探し直す）。名前・間隔・止めるかどうかだけなら、どちらも残す。
+ */
+export async function updateWatch(user: UserName, id: string, input: WatchInput): Promise<{ watch: Watch; refind: boolean }> {
+  let refind = false
+  const watch = await changeWatch(user, id, (current) => {
+    refind = input.request !== current.request
+    return {
+      ...current,
+      name: input.name || nameOf(input.request),
+      request: input.request,
+      everyHours: input.everyHours,
+      enabled: input.enabled,
+      ...(refind ? { url: null, urlNote: '' } : {}),
+    }
+  })
+  if (refind) await clearWatchState(user, id)
+  return { watch, refind }
 }
 
 /** 消す。知らせた記録は残す（何を知らせたかは後から見たい）。 */
@@ -191,14 +234,13 @@ function normalizeItem(raw: unknown): WatchItem | null {
   const row = record(raw)
   const key = str(row.key)
   if (!key) return null
+  const url = str(row.url)
   return {
     key,
     title: str(row.title),
-    url: str(row.url) || null,
+    url: isHttpUrl(url) ? url : null,
     price: typeof row.price === 'number' ? row.price : null,
     priceLabel: str(row.priceLabel),
-    detail: typeof row.detail === 'string' ? row.detail : '',
-    image: str(row.image) || null,
   }
 }
 
@@ -208,23 +250,19 @@ function normalizeKnown(raw: unknown): Record<string, KnownItem> {
     const row = record(value)
     const seenAt = str(row.seenAt)
     if (!seenAt) continue
-    out[key] = {
-      title: str(row.title),
-      price: typeof row.price === 'number' ? row.price : null,
-      detail: typeof row.detail === 'string' ? row.detail : '',
-      seenAt,
-    }
+    out[key] = { title: str(row.title), price: typeof row.price === 'number' ? row.price : null, seenAt }
   }
   return out
 }
 
 export async function readWatchState(user: UserName, id: string): Promise<WatchState> {
   const raw = await readJsonFile(stateFile(user, id))
-  if (!raw) return { ...EMPTY_STATE, known: {} }
+  if (!raw) return emptyState()
   const row = record(raw)
   return {
     checkedAt: str(row.checkedAt) || null,
     error: str(row.error) || null,
+    textHash: str(row.textHash) || null,
     items: (Array.isArray(row.items) ? row.items : []).map(normalizeItem).filter((item): item is WatchItem => item !== null),
     known: normalizeKnown(row.known),
   }
@@ -243,6 +281,11 @@ export async function updateWatchState(
   })
 }
 
+/** 覚えを消す。見に行くページが変わったとき。 */
+export async function clearWatchState(user: UserName, id: string): Promise<void> {
+  await serialize(stateFile(user, id), () => fs.rm(stateFile(user, id), { force: true }))
+}
+
 /** 今回見たものを覚えに足し、長く見ていないものを忘れる。 */
 export function rememberItems(known: Record<string, KnownItem>, items: WatchItem[], now: Date): Record<string, KnownItem> {
   const at = now.toISOString()
@@ -252,7 +295,7 @@ export function rememberItems(known: Record<string, KnownItem>, items: WatchItem
     if (new Date(value.seenAt).getTime() >= limit) out[key] = value
   }
   for (const item of items) {
-    out[item.key] = { title: item.title, price: item.price, detail: item.detail, seenAt: at }
+    out[item.key] = { title: item.title, price: item.price, seenAt: at }
   }
   return out
 }

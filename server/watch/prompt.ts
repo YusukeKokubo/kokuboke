@@ -1,87 +1,104 @@
 import type { Watch } from '../../shared/types'
-import { lineDiff, type Change } from './diff'
+import type { KnownItem } from '../store/watch'
+import type { PageText } from './page'
 
-/** 素のページの変わり目を渡す長さ。長すぎると判定が遅くなる。 */
-const MAX_DIFF_CHARS = 3000
+/** 一回に拾い出させる数と、覚えとして見せる数。 */
+export const MAX_ITEMS = 30
+const MAX_KNOWN_SHOWN = 60
 
 export function watchSystemPrompt(user: string): string {
-  return `あなたは家族向けのチャットアプリの中で、「${user}」さんに頼まれた Web ページの見張り番をする係です。
+  return `あなたは家族向けのチャットアプリの中で、「${user}」さんに頼まれた Web の見張り番をする係です。
 
 - 返すのは指定された JSON 一つだけです。前置き、説明、作業の報告は書きません。
-- 材料はこちらが渡すものだけです。ファイルを探したり、Web を調べたりはしません。
 - ファイルの作成・編集・削除はしません。`
+}
+
+/** 見に行くページを決める。この仕事だけ Web を使わせる。 */
+export function findPrompt(watch: Watch, now: string): string {
+  return `本人から、次のことを見張ってほしいと頼まれました。
+
+<request>
+${watch.request}
+</request>
+
+いま: ${now}
+
+これから決まった間隔で同じページを見に行き、頼まれたことに合う変化があれば知らせます。
+その見に行くページを、WebSearch と WebFetch で実際に探して確かめて決めてください。
+
+- 頼まれたものが一覧で並ぶページ（検索の結果や一覧）を選びます。記事や紹介のページは選びません。
+- 場所・日付・人数・予算などの条件は、できるだけ URL の中に入れて、そのページを開くだけで絞り込まれた一覧が出るようにします。
+  サイトの検索画面で条件を選んだときに付く URL の形を、実際のページから読み取ってください。
+- 名前と値段（値段が関わる頼みごとなら）が、ページの本文に文字で載っているものにします。
+  ログインが要るページ、開いてからスクリプトで中身を描くページは選びません。
+- 本人がサイトを名指ししていれば、そのサイトにします。
+- 挙げる前に、必ず WebFetch でそのページを開き、頼まれたことに合うものが名前と値段つきで並んでいるのを確かめます。
+  確かめられなかったページは挙げません。日付が決まっている頼みごとで、日付を URL に入れられないサイトは、入れられるサイトより後にします。
+- 候補を 3 つまで、よい順に挙げます。こちらで順に開いて、読めた最初のものを使います。
+
+次の形の JSON だけを返してください。name は見張りの短い名前（20 字まで）、why はそのページを選んだ理由を本人向けに短く（40 字まで）。
+
+{"name":"…","pages":[{"url":"https://…","why":"…"}]}`
 }
 
 function yen(value: number): string {
   return `${value.toLocaleString('ja-JP')}円`
 }
 
-function clip(text: string, limit: number): string {
-  return text.length > limit ? `${text.slice(0, limit)}…（以下略）` : text
-}
-
-function renderChange(change: Change, n: number): string {
-  const { item, kind, previous } = change
-  const head = `[${n}] ${item.title}`
-  if (kind === 'changed' && previous) {
-    const { added, removed } = lineDiff(previous.detail, item.detail)
-    const body = [
-      added.length > 0 ? `増えた行:\n${added.map((line) => `+ ${line}`).join('\n')}` : '',
-      removed.length > 0 ? `消えた行:\n${removed.map((line) => `- ${line}`).join('\n')}` : '',
-    ]
-      .filter(Boolean)
-      .join('\n')
-    return `${head}（前に見たときから本文が変わった）\n${clip(body, MAX_DIFF_CHARS)}`
-  }
-  const lines = [head]
-  if (kind === 'cheaper' && previous?.price != null && item.price != null) {
-    lines.push(`値下がり: ${yen(previous.price)} → ${yen(item.price)}（${item.priceLabel}）`)
-  } else if (item.priceLabel) {
-    lines.push(`${kind === 'new' ? '新しく見た: ' : ''}${item.priceLabel}`)
-  } else if (kind === 'new') {
-    lines.push('新しく見た')
-  }
-  if (item.detail) lines.push(item.price === null ? clip(item.detail, MAX_DIFF_CHARS) : item.detail)
-  return lines.join('\n')
+function renderKnown(known: Record<string, KnownItem>): string {
+  const rows = Object.values(known)
+    .sort((a, b) => b.seenAt.localeCompare(a.seenAt))
+    .slice(0, MAX_KNOWN_SHOWN)
+  if (rows.length === 0) return '（まだ何も無い）'
+  return rows.map((row) => `- ${row.title}${row.price !== null ? ` ${yen(row.price)}` : ''}`).join('\n')
 }
 
 export interface JudgeInput {
   watch: Watch
   now: string
-  /** 初めて見るページか。初回は「いま載っとるもの」全部から選ばせる。 */
-  first: boolean
-  changes: Change[]
+  page: PageText
+  known: Record<string, KnownItem>
 }
 
-export function judgePrompt({ watch, now, first, changes }: JudgeInput): string {
-  const lead = first
-    ? 'このページを見るのは今回が初めてです。いま載っているものを並べています。'
-    : '前に見たときから変わったもの（新しく載った・値下がりした・本文が変わった）だけを並べています。'
-  return `見張りの名前: ${watch.name}
-見ているページ: ${watch.url}
+/** 取ってきたページを読ませて、拾い出しと知らせる判定を一度にさせる。材料は全部渡すので Web は塞ぐ。 */
+export function judgePrompt({ watch, now, page, known }: JudgeInput): string {
+  const first = Object.keys(known).length === 0
+  return `本人から、次のことを見張ってほしいと頼まれています。
+
+<request>
+${watch.request}
+</request>
+
 いま: ${now}
 
-本人が知らせてほしいこと（本人の言葉のまま）:
-<condition>
-${watch.condition}
-</condition>
+いつも見に行っているページを、いま取ってきました。リンクは文字の後ろに [L12] の形の札で付けてあります。
 
-${lead}
+<page title="${page.title.replace(/"/g, "'")}" url="${page.url}">
+${page.text}${page.truncated ? '\n（長いので、ここから先は省いた）' : ''}
+</page>
 
-<items>
-${changes.map((change, index) => renderChange(change, index + 1)).join('\n\n')}
-</items>
+前に見たときに頼まれたことに合っていたもの（名前と、そのときの値段）:
+<known>
+${renderKnown(known)}
+</known>
 
-本人の条件に照らして、知らせる値打ちがあるものを選んでください。
+次の三つをしてください。
 
-- 条件に合わないものは選びません。条件に書かれた値段や日付の縛りは厳しく守ります。
-- 「お得」は、同じページのほかのものと比べた相場や、値下がりの幅、クーポンで判断します。わずかな値動きは選びません。
-- 迷ったら選びません。知らせが多すぎると、本人は見なくなります。
-- 一つも無ければ hits を空の配列にします。
-- reason は、なぜ知らせるかを一文で（40 字まで）。値段は数字で入れます。
-- headline は通知に出す一行です（50 字まで）。いちばんの目玉を先に書きます。
+1. items: いまのページから、頼まれたことに合うもの（宿・商品・お知らせなど）を ${MAX_ITEMS} 件まで拾い出します。
+   - 頼まれたことに書かれた値段・日付・評価などの縛りは厳しく守り、合わないものは入れません。前に見たかどうかは気にしません。
+   - 一つの宿・商品は一件にまとめます。プランや色違いのように同じものの中で何通りもあるときは分けず、
+     頼まれたことに合う中でいちばん安いものの値段を price にします。
+     一人あたりと合計の両方が載っていれば合計を、税込みと税抜きがあれば税込みを price にします（回をまたいで比べるので、毎回そろえます）。
+   - title はそのもの（宿・商品）の名前だけにします。プラン名や宣伝の文句は入れません。前に見たときと同じものは、同じ title で書きます。
+   - link はそのものの詳しいページへの札（無ければ null）、price は比べるための値段の数字（円。無ければ null）、
+     price_label は price にしたものの値段の書きぶりそのまま（「1泊 大人2名 合計 15,800円～」など）。プラン名を短く添えてもよいです。
+2. hits: items のうち、本人に知らせるものを items の番号（1 から）で選びます。
+   - ${first ? 'このページを見るのは今回が初めてです。items の中から、本人がいちばん喜びそうなものを選びます。' : 'known に無いもの（新しく合ったもの）と、known より安くなったものだけを選びます。known と同じ値段のものは選びません。'}
+   - わずかな値動きは選びません。迷ったら選びません。知らせが多すぎると、本人は見なくなります。一つも無ければ空の配列にします。
+   - reason は、なぜ知らせるかを一文で（40 字まで）。値段は数字で入れます。
+3. headline は通知に出す一行です（50 字まで）。いちばんの目玉を先に書きます。hits が空なら空文字にします。
 
 次の形の JSON だけを返してください。
 
-{"hits":[{"n":1,"reason":"…"}],"headline":"…"}`
+{"items":[{"title":"…","link":"L12","price":15800,"price_label":"…"}],"hits":[{"n":1,"reason":"…"}],"headline":"…"}`
 }

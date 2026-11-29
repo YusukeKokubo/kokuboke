@@ -37,8 +37,8 @@ import type {
 } from '../../shared/types'
 import type { ConsultTurn } from '../../shared/tag-consult'
 
-/** 見張りを足す・直すときに送る分。id と作った時刻はサーバーが持つ。 */
-export type WatchInput = Pick<Watch, 'name' | 'url' | 'condition' | 'everyHours' | 'enabled'>
+/** 見張りを足す・直すときに送る分。見に行くページは AI が探すので送らない。 */
+export type WatchInput = Pick<Watch, 'name' | 'request' | 'everyHours' | 'enabled'>
 
 async function unwrap<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error(await errorMessage(res))
@@ -273,7 +273,7 @@ export function spaceApi(base: string, author?: string) {
 
     getWatch: (id: string) => json.get<WatchDetail>(`${base}/watch/${path(id)}`),
 
-    /** 足すとすぐ一回見る。終わったかは getWatches の checking で見る。 */
+    /** 足すとすぐ、見に行くページを探して一回見る。終わったかは getWatches の working で見る。 */
     addWatch: (input: WatchInput) => json.send<WatchView>('POST', `${base}/watch`, input),
 
     saveWatch: (id: string, input: WatchInput) => json.send<WatchView>('PUT', `${base}/watch/${path(id)}`, input),
@@ -281,7 +281,10 @@ export function spaceApi(base: string, author?: string) {
     deleteWatch: (id: string) => json.send<void>('DELETE', `${base}/watch/${path(id)}`),
 
     /** 裏で今すぐ見る。 */
-    checkWatch: (id: string) => json.send<{ checking: boolean }>('POST', `${base}/watch/${path(id)}/check`),
+    checkWatch: (id: string) => json.send<{ working: boolean }>('POST', `${base}/watch/${path(id)}/check`),
+
+    /** 裏で見に行くページを探し直す。 */
+    refindWatch: (id: string) => json.send<{ working: boolean }>('POST', `${base}/watch/${path(id)}/find`),
 
     getProfileProposal: () =>
       json.get<{ proposal: ProfileProposal | null }>(`${base}/profile/proposal`).then((doc) => doc.proposal),

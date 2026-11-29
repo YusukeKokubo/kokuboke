@@ -1,7 +1,7 @@
 import { config } from '../config'
 import { assertUser, type UserName } from '../store/paths'
 import { readWatches, readWatchState } from '../store/watch'
-import { runCheck } from './jobs'
+import { runWatch } from './jobs'
 
 const TICK_MS = 60 * 1000
 
@@ -27,7 +27,8 @@ export async function tickWatches(user: UserName, now = new Date()): Promise<voi
     if (!watch.enabled) continue
     const state = await readWatchState(user, watch.id)
     if (!isDue(state.checkedAt, watch.everyHours, now)) continue
-    await runCheck(user, watch, now).catch((error) =>
+    // ページがまだ決まっていない（探すのに失敗した）見張りは、ここで探し直す。
+    await runWatch(user, watch, { now }).catch((error) =>
       console.error(`[watch] ${user} の「${watch.name}」を見られませんでした`, error),
     )
   }

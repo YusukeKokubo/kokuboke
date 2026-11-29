@@ -397,50 +397,47 @@ export interface NewsBook {
   revisions: NewsRevision[]
 }
 
-// --- 見張り（ページを定期的に見て、条件に合う変化を知らせる） ---
+// --- 見張り（言葉で頼んだことを、決まった間隔で Web に見に行って知らせる） ---
 
 /** 見回りの間隔（時間）。相手のサイトに迷惑をかけないよう、選べるのはこれだけ。 */
 export const WATCH_EVERY_HOURS = [3, 6, 12, 24] as const
 
-/** 見張り一件。URL の形で読み手（じゃらん・素のページ）が決まる。 */
+/**
+ * 見張り一件。本人が書くのは request だけ。見に行くページ（url）は、
+ * 作ったときに AI が Web を探して決める。決まるまでは null。
+ */
 export interface Watch {
   id: string
   name: string
-  url: string
-  /** 何を知らせてほしいか。本人の言葉のまま AI に渡して判定させる。 */
-  condition: string
+  /** 何を見張って、何を知らせてほしいか。本人の言葉のまま AI に渡す。 */
+  request: string
+  url: string | null
+  /** AI がそのページを選んだ理由の一文。 */
+  urlNote: string
   everyHours: number
   enabled: boolean
   createdAt: string
 }
 
-/** ページから読み取った一件。じゃらんなら宿一軒、素のページならページ全体で一件。 */
+/** ページから AI が拾い出した一件。 */
 export interface WatchItem {
-  /** 見回りをまたいで同じものを指す鍵。じゃらんは宿の番号。 */
+  /** 見回りをまたいで同じものを指す鍵。ページのリンクか、無ければ名前。 */
   key: string
   title: string
+  /** ページに実際にあったリンクだけ。無ければ null。 */
   url: string | null
-  /** 比べるための値段（円）。値段の無い読み手は null。 */
+  /** 比べるための値段（円）。値段の無いものは null。 */
   price: number | null
-  /** 値段の書きぶり。「45,320円/人（大人2名利用時）」。 */
+  /** 値段の書きぶり。「45,320円/人（大人2名）」。 */
   priceLabel: string
-  /** AI に渡す補足。エリア、評価、プランなど。素のページは本文。 */
-  detail: string
-  image: string | null
 }
 
 /** 知らせた一件の中の一つ。 */
-export interface WatchHitItem {
-  key: string
-  title: string
-  url: string | null
-  price: number | null
-  priceLabel: string
+export interface WatchHitItem extends WatchItem {
   /** 前に見たときの値段。初めて見たものは null。 */
   previousPrice: number | null
   /** AI が書いた、知らせる理由の一文。 */
   reason: string
-  image: string | null
 }
 
 /** 知らせた記録。一回の見回りで一件。 */
@@ -454,15 +451,16 @@ export interface WatchHit {
   items: WatchHitItem[]
 }
 
+/** いまやっとること。探す（ページを決める）か、見る（ページを読んで比べる）か。 */
+export type WatchWork = 'finding' | 'checking'
+
 /** 画面に出す見張り。設定に、最後に見た様子を足したもの。 */
 export interface WatchView extends Watch {
-  /** 読み手の名前。「じゃらん」「ページ」。 */
-  source: string
   checkedAt: string | null
   error: string | null
-  /** いまページに載っとる件数。 */
+  /** 最後に拾い出した件数。 */
   itemCount: number
-  checking: boolean
+  working: WatchWork | null
 }
 
 export interface WatchOverview {
@@ -472,7 +470,7 @@ export interface WatchOverview {
   hasDevice: boolean
 }
 
-/** 一件の見張りの、いまページに載っとるもの。読み取りが合っとるかを確かめる用。 */
+/** 一件の見張りの、最後に拾い出したもの。 */
 export interface WatchDetail {
   watch: WatchView
   items: WatchItem[]

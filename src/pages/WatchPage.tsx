@@ -1,12 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { ChevronDown, ChevronUp, Loader2, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
-import {
-  WATCH_EVERY_HOURS,
-  type WatchHit,
-  type WatchItem,
-  type WatchOverview,
-  type WatchView,
-} from '../../shared/types'
+import { ChevronDown, ChevronUp, Loader2, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
+import { WATCH_EVERY_HOURS, type WatchHit, type WatchItem, type WatchOverview, type WatchView } from '../../shared/types'
 import type { WatchInput } from '@/lib/api'
 import { useSpace } from '@/lib/space'
 import { useDocumentTitle } from '@/lib/title'
@@ -33,13 +27,16 @@ function hostOf(url: string): string {
   }
 }
 
-/** 見ている最中の見張りがあれば、終わるまで見に行く間隔。 */
+/** やっとる最中の見張りがあれば、終わるまで見に行く間隔。 */
 const POLL_MS = 5000
 
-const EMPTY_INPUT: WatchInput = { name: '', url: '', condition: '', everyHours: 12, enabled: true }
+const EMPTY_INPUT: WatchInput = { name: '', request: '', everyHours: 12, enabled: true }
+
+const WORK_LABEL = { finding: '見に行くページを探しとる（数分かかる）', checking: '見とるよ' } as const
 
 /**
- * 見張り。ページを決まった間隔で見に行き、本人の言葉で書いた条件に合う変化があれば知らせる。
+ * 見張り。言葉で頼んだことを、決まった間隔で Web に見に行き、合う変化があれば知らせる。
+ * 見に行くページは AI が探して決めるので、本人は URL を入れない。
  * 共有スペースには無いので、経路だけ同じにして中身は出さない。
  */
 export default function WatchPage() {
@@ -56,12 +53,12 @@ export default function WatchPage() {
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 px-3 py-3">
-      <WatchView />
+      <WatchList />
     </main>
   )
 }
 
-function WatchView() {
+function WatchList() {
   const space = useSpace()
   const [overview, setOverview] = useState<WatchOverview | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -79,14 +76,14 @@ function WatchView() {
     load().catch((cause: Error) => setError(cause.message))
   }, [space, load])
 
-  const checking = overview?.watches.some((row) => row.checking) ?? false
+  const working = overview?.watches.some((row) => row.working) ?? false
   useEffect(() => {
-    if (!checking) return
+    if (!working) return
     const timer = setInterval(() => {
       load().catch(() => {})
     }, POLL_MS)
     return () => clearInterval(timer)
-  }, [checking, load])
+  }, [working, load])
 
   async function act(run: () => Promise<unknown>, fallback: string) {
     setError(null)
@@ -111,7 +108,7 @@ function WatchView() {
         <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
           <div className="min-w-0">
             <h1 className="truncate text-base font-semibold">見張り</h1>
-            <p className="text-muted-foreground truncate text-xs">ページを見張って、条件に合う変化を知らせるよ</p>
+            <p className="text-muted-foreground truncate text-xs">頼んだことを Web で見張って、合う変化を知らせるよ</p>
           </div>
           {editing !== 'new' && (
             <Button variant="ghost" size="sm" onClick={() => setEditing('new')}>
@@ -137,7 +134,7 @@ function WatchView() {
         <p className="text-muted-foreground py-10 text-center text-sm leading-relaxed">
           まだ見張りが無いよ。
           <br />
-          「足す」から、見たいページの URL と知らせてほしいことを書いてみて。
+          「足す」から、何を見張ってほしいか書いてみて。
         </p>
       )}
 
@@ -154,6 +151,10 @@ function WatchView() {
                   watch={row}
                   onEdit={() => setEditing(row.id)}
                   onCheck={() => void act(() => space.api.checkWatch(row.id), '頼めませんでした')}
+                  onRefind={() => {
+                    if (!window.confirm('見に行くページを探し直す？（前に見たものの覚えは消えるよ）')) return
+                    void act(() => space.api.refindWatch(row.id), '頼めませんでした')
+                  }}
                   onToggle={(enabled) => void act(() => space.api.saveWatch(row.id, { ...row, enabled }), '保存できませんでした')}
                   onDelete={() => {
                     if (!window.confirm(`「${row.name}」の見張りをやめる？（知らせた記録は残るよ）`)) return
@@ -193,13 +194,13 @@ function WatchForm({
 }) {
   const [input, setInput] = useState<WatchInput>({
     name: initial.name,
-    url: initial.url,
-    condition: initial.condition,
+    request: initial.request,
     everyHours: initial.everyHours,
     enabled: initial.enabled,
   })
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const editing = initial.request !== ''
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -216,30 +217,27 @@ function WatchForm({
   return (
     <form onSubmit={(event) => void submit(event)} className="bg-card flex flex-col gap-3 rounded-xl border px-3.5 py-3 text-sm">
       <label className="flex flex-col gap-1">
-        <span className="text-muted-foreground text-xs">名前</span>
-        <Input value={input.name} maxLength={40} placeholder="年末の熱海" onChange={(event) => setInput({ ...input, name: event.target.value })} />
-      </label>
-      <label className="flex flex-col gap-1">
-        <span className="text-muted-foreground text-xs">見るページの URL</span>
-        <Input
-          value={input.url}
-          inputMode="url"
-          placeholder="https://www.jalan.net/..."
-          onChange={(event) => setInput({ ...input, url: event.target.value })}
+        <span className="text-muted-foreground text-xs">何を見張ってほしい？</span>
+        <Textarea
+          value={input.request}
+          maxLength={400}
+          rows={4}
+          autoFocus={!editing}
+          placeholder="12月19日から1泊、熱海で大人2人。2食付きで一人2万円以下、口コミ4.3以上のお得な宿が出たら教えて"
+          onChange={(event) => setInput({ ...input, request: event.target.value })}
         />
         <span className="text-muted-foreground text-xs leading-relaxed">
-          じゃらんなら、地域・日付・人数を選んで検索した一覧の URL をそのまま貼ってね。宿ごとの値段を覚えて、値下がりや新しい宿を見つけるよ。
-          ほかのサイトはページの本文の変わり目を見る。
+          見に行くページは AI が探して決めるよ。使ってほしいサイトがあれば、名前を書いといてね。
+          {editing && ' 書き換えると、ページを探し直す。'}
         </span>
       </label>
       <label className="flex flex-col gap-1">
-        <span className="text-muted-foreground text-xs">知らせてほしいこと</span>
-        <Textarea
-          value={input.condition}
-          maxLength={400}
-          rows={3}
-          placeholder="2食付きで一人 2 万円以下、口コミ 4.3 以上のお得な宿があったら教えて"
-          onChange={(event) => setInput({ ...input, condition: event.target.value })}
+        <span className="text-muted-foreground text-xs">名前</span>
+        <Input
+          value={input.name}
+          maxLength={40}
+          placeholder="空なら AI が付ける"
+          onChange={(event) => setInput({ ...input, name: event.target.value })}
         />
       </label>
       <div className="flex flex-wrap items-center gap-3">
@@ -277,12 +275,14 @@ function WatchCard({
   watch,
   onEdit,
   onCheck,
+  onRefind,
   onToggle,
   onDelete,
 }: {
   watch: WatchView
   onEdit: () => void
   onCheck: () => void
+  onRefind: () => void
   onToggle: (enabled: boolean) => void
   onDelete: () => void
 }) {
@@ -291,12 +291,7 @@ function WatchCard({
   return (
     <div className="bg-card flex flex-col gap-2 rounded-xl border px-3.5 py-3 text-sm">
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="truncate font-medium">{watch.name}</p>
-          <a href={watch.url} target="_blank" rel="noreferrer" className="text-muted-foreground block truncate text-xs underline-offset-2 hover:underline">
-            {watch.source} · {hostOf(watch.url)}
-          </a>
-        </div>
+        <p className="min-w-0 font-medium">{watch.name}</p>
         <label className="flex shrink-0 items-center gap-1.5 text-xs">
           <input
             type="checkbox"
@@ -307,25 +302,39 @@ function WatchCard({
           見張る
         </label>
       </div>
-      <p className="text-muted-foreground text-xs leading-relaxed whitespace-pre-wrap">{watch.condition}</p>
+      <p className="text-muted-foreground text-xs leading-relaxed whitespace-pre-wrap">{watch.request}</p>
+      {watch.url ? (
+        <p className="text-muted-foreground text-xs leading-relaxed">
+          見に行くページ:{' '}
+          <a href={watch.url} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+            {hostOf(watch.url)}
+          </a>
+          {watch.urlNote && `（${watch.urlNote}）`}
+        </p>
+      ) : (
+        !watch.working && <p className="text-muted-foreground text-xs">見に行くページはまだ決まっとらん</p>
+      )}
       <p className="text-muted-foreground text-xs">
         {watch.everyHours} 時間ごと
-        {watch.checkedAt ? ` · 最後に見た ${timeLabel(watch.checkedAt)}` : ' · まだ見とらん'}
-        {watch.checkedAt && !watch.error && watch.itemCount > 0 && watch.source !== 'ページ' ? ` · ${watch.itemCount} 件` : ''}
+        {watch.checkedAt ? ` · 最後に見た ${timeLabel(watch.checkedAt)}` : ''}
+        {watch.url && watch.checkedAt && !watch.error ? (watch.itemCount > 0 ? ` · 合うもの ${watch.itemCount} 件` : ' · いまは合うもの無し') : ''}
       </p>
       {watch.error && <p className="text-destructive text-xs">{watch.error}</p>}
       <div className="flex flex-wrap items-center gap-1.5">
-        <Button variant="outline" size="sm" onClick={onCheck} disabled={watch.checking}>
-          {watch.checking ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-          {watch.checking ? '見とるよ' : '今すぐ見る'}
+        <Button variant="outline" size="sm" onClick={onCheck} disabled={watch.working !== null}>
+          {watch.working ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+          {watch.working ? WORK_LABEL[watch.working] : '今すぐ見る'}
         </Button>
         {watch.itemCount > 0 && (
           <Button variant="ghost" size="sm" onClick={() => setOpen(!open)}>
             {open ? <ChevronUp /> : <ChevronDown />}
-            読めた中身
+            合うもの
           </Button>
         )}
         <span className="flex-1" />
+        <Button variant="ghost" size="icon-sm" onClick={onRefind} disabled={watch.working !== null} aria-label="ページを探し直す">
+          <Search />
+        </Button>
         <Button variant="ghost" size="icon-sm" onClick={onEdit} aria-label="直す">
           <Pencil />
         </Button>
@@ -338,7 +347,7 @@ function WatchCard({
   )
 }
 
-/** いまページに載っとるもの。読み手がちゃんと読めとるかを本人が確かめる用。 */
+/** 最後に見たとき、AI がページから拾い出したもの。読み取りが合っとるかを本人が確かめる用。 */
 function ItemList({ watchId, checkedAt }: { watchId: string; checkedAt: string | null }) {
   const space = useSpace()
   const [items, setItems] = useState<WatchItem[] | null>(null)
@@ -353,13 +362,6 @@ function ItemList({ watchId, checkedAt }: { watchId: string; checkedAt: string |
 
   if (error) return <p className="text-destructive text-xs">{error}</p>
   if (!items) return <p className="text-muted-foreground text-xs">読み込み中…</p>
-  if (items.length === 1 && items[0]!.price === null) {
-    return (
-      <pre className="bg-muted text-muted-foreground max-h-64 overflow-auto rounded-md p-2 text-xs whitespace-pre-wrap">
-        {items[0]!.detail}
-      </pre>
-    )
-  }
   return (
     <ul className="divide-y border-t text-xs">
       {items.map((item) => (
@@ -388,27 +390,22 @@ function HitCard({ hit }: { hit: WatchHit }) {
       <p className="text-muted-foreground -mt-1 text-xs">{hit.watchName}</p>
       <ul className="flex flex-col gap-2">
         {hit.items.map((item) => (
-          <li key={item.key} className="flex gap-2.5">
-            {item.image && <img src={item.image} alt="" loading="lazy" className="size-14 shrink-0 rounded-md object-cover" />}
-            <div className="min-w-0 flex-1">
-              {item.url ? (
-                <a href={item.url} target="_blank" rel="noreferrer" className="line-clamp-2 underline-offset-2 hover:underline">
-                  {item.title}
-                </a>
-              ) : (
-                <p className="line-clamp-2">{item.title}</p>
-              )}
-              {item.price !== null && (
-                <p className="text-xs tabular-nums">
-                  {item.previousPrice !== null && (
-                    <span className="text-muted-foreground mr-1 line-through">{yen(item.previousPrice)}</span>
-                  )}
-                  {/* 書きぶりはページによって「45,320円/人」「1泊 大人2名 合計 15,800円～」と違うので、そのまま出す。 */}
-                  <span className="font-medium">{item.priceLabel || yen(item.price)}</span>
-                </p>
-              )}
-              {item.reason && <p className="text-muted-foreground text-xs leading-relaxed">{item.reason}</p>}
-            </div>
+          <li key={item.key} className="min-w-0">
+            {item.url ? (
+              <a href={item.url} target="_blank" rel="noreferrer" className="line-clamp-2 underline-offset-2 hover:underline">
+                {item.title}
+              </a>
+            ) : (
+              <p className="line-clamp-2">{item.title}</p>
+            )}
+            {item.price !== null && (
+              <p className="text-xs tabular-nums">
+                {item.previousPrice !== null && <span className="text-muted-foreground mr-1 line-through">{yen(item.previousPrice)}</span>}
+                {/* 書きぶりはページによって違うので、そのまま出す。 */}
+                <span className="font-medium">{item.priceLabel || yen(item.price)}</span>
+              </p>
+            )}
+            {item.reason && <p className="text-muted-foreground text-xs leading-relaxed">{item.reason}</p>}
           </li>
         ))}
       </ul>
