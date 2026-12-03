@@ -217,6 +217,13 @@ export default function AdminPage() {
 
         <LoginSection adminKey={key} engine="claude" title="Claude Code のログイン" />
 
+        <LoginSection
+          adminKey={key}
+          engine="antigravity"
+          title="Antigravity のログイン"
+          hint="コードを貼るまで 60 秒しか待たんで、ページを開いたら急いでね。間に合わんかったら、もう一度ログインを押して。"
+        />
+
         <section className="flex flex-col gap-3">
           <h2 className="text-muted-foreground text-xs font-medium tracking-wide">最新の会話</h2>
 
@@ -276,7 +283,18 @@ export default function AdminPage() {
  * それを開いて認証してもらう。Claude Code は認証のあとに出るコードを貼って返す。
  * 済むまで数秒おきに様子を聞きに行く。
  */
-function LoginSection({ adminKey, engine, title }: { adminKey: string; engine: EngineId; title: string }) {
+function LoginSection({
+  adminKey,
+  engine,
+  title,
+  hint,
+}: {
+  adminKey: string
+  engine: EngineId
+  title: string
+  /** 待っているあいだに添える一言。エンジンごとの癖を書く。 */
+  hint?: string
+}) {
   const [state, setState] = useState<EngineLogin | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
@@ -363,6 +381,7 @@ function LoginSection({ adminKey, engine, title }: { adminKey: string; engine: E
                   ? '下のリンクを開いて認証して。最後にコードが出るで、それを下に貼って送って。'
                   : '下のリンクを開いて認証して。済んだらここが勝手に変わるでね。'}
               </p>
+              {hint && <p className="text-muted-foreground text-xs leading-relaxed">{hint}</p>}
               <a
                 href={flow.url}
                 target="_blank"

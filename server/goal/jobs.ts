@@ -1,5 +1,5 @@
 import type { GoalWork, Message, Plan } from '../../shared/types'
-import { collectAgent, resolveModel, unfence } from '../agent'
+import { collectAgent, resolveModel, unattendedModel, unfence } from '../agent'
 import { limiter } from '../agent/queue'
 import { BadRequestError } from '../errors'
 import { cluesOf } from '../lib/clues'
@@ -66,7 +66,7 @@ async function runAgent(user: UserName, slug: string, prompt: string): Promise<s
     const folder = await locate(user, slug)
     const meta = await readMeta(user, folder)
     return unfence(
-      await collectAgent(resolveModel(meta.engine, meta.model, meta.effort), {
+      await collectAgent(unattendedModel(resolveModel(meta.engine, meta.model, meta.effort)), {
         cwd: topicDir(user, folder),
         prompt,
         systemPrompt: goalSystemPrompt(user),

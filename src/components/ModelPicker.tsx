@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Effort, EngineId, EngineInfo } from '../../shared/types'
-import { api } from '@/lib/api'
+import { useSpace } from '@/lib/space'
 import { cn } from '@/lib/utils'
 
 export interface ModelSelection {
@@ -37,11 +37,12 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
 }
 
 export function ModelPicker({ value, onChange }: Props) {
+  const { api } = useSpace()
   const [engines, setEngines] = useState<EngineInfo[]>([])
 
   useEffect(() => {
     api.engines().then(setEngines).catch(() => setEngines([]))
-  }, [])
+  }, [api])
 
   return (
     <div className="flex flex-col gap-4">

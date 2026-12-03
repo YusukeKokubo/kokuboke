@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import type { ConsultTurn } from '../../shared/tag-consult'
 import { NO_NAME, type OrganizeEvent, type SummaryEvent, type TagOrganizeAction } from '../../shared/types'
-import { resolveModel, unfence } from '../agent'
+import { unfence } from '../agent'
 import { parseOrganize } from '../agent/name'
 import {
   organizePrompt,
@@ -31,7 +31,7 @@ import {
 } from '../store/tag'
 import { listTopics, resolveTopic } from '../store/topic'
 import { readAgents, readOrganize } from '../store/user'
-import { resolveSpace, spacePaths, tagPaths } from './space'
+import { resolveSpace, spaceModel, spacePaths, tagPaths } from './space'
 
 function asOrganizeActions(raw: unknown): TagOrganizeAction[] {
   if (!Array.isArray(raw)) return []
@@ -76,7 +76,7 @@ tags.on('POST', spacePaths('/tags/organize'), async (c) => {
   }
 
   const topics = await listTopics(user)
-  const choice = resolveModel(topics[0]?.engine, topics[0]?.model, topics[0]?.effort)
+  const choice = spaceModel(space, topics[0]?.engine, topics[0]?.model, topics[0]?.effort)
   const key = asTopicName('organize')
   if (!key) throw new BadRequestError('整理できませんでした')
   const release = await limiter.acquire(space.busyKey(key))
@@ -215,7 +215,7 @@ tags.on('POST', tagPaths('/draft'), async (c) => {
     throw new BadRequestError('このタグの会話がまだないよ')
   }
 
-  const choice = resolveModel(newest?.engine, newest?.model, newest?.effort)
+  const choice = spaceModel(space, newest?.engine, newest?.model, newest?.effort)
   const release = await limiter.acquire(space.busyKey(name))
 
   return streamAgent<SummaryEvent>(c, {
@@ -253,7 +253,7 @@ tags.on('POST', tagPaths('/consult'), async (c) => {
   const current = typeof body.current === 'string' ? body.current : (await readTag(user, name)).text
 
   const { newest, chats } = await taggedChats(user, name)
-  const choice = resolveModel(newest?.engine, newest?.model, newest?.effort)
+  const choice = spaceModel(space, newest?.engine, newest?.model, newest?.effort)
   const release = await limiter.acquire(space.busyKey(name))
 
   return streamAgent<SummaryEvent>(c, {

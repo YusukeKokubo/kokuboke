@@ -1,6 +1,7 @@
 # kokuboke
 
 家族向けの AI チャット PWA。返答は Claude Code をヘッドレスで起動して得る。
+契約した本人の個人スペースだけ Antigravity CLI（agy）も選べる（`docs/202612-antigravity.md`）。
 cursor-agent は外した（経緯と、戻すときの落とし穴は `docs/202610-cursor-removal.md`）。
 
 ## 環境
@@ -47,7 +48,7 @@ cursor-agent は外した（経緯と、戻すときの落とし穴は `docs/202
 ## どこに何があるか
 
 - `server/agent/` — CLI をヘッドレスで起動して SSE に流す部分。エンジンは
-  `claude-code.ts`、共通の実行と待ち行列が `process.ts` `queue.ts`
+  `claude-code.ts` と `antigravity.ts`、共通の実行と待ち行列が `process.ts` `queue.ts`
 - `server/diagnostic/` — サーバーが自分のログと CLI の時間を残す部分と、診断の AI への指示。
   console を包んで `DATA_DIR/.logs` に書く。コンテナからは `docker logs` が読めないため。
   診断の AI が読むソースは、イメージでは Dockerfile が `/app/source` に写す（`SOURCE_DIR`）
@@ -93,6 +94,10 @@ Watchtower の選び方の理由は `Dockerfile` と `docker-compose.yml` のコ
   `encodeURIComponent` を通す。比較と保存の前に `normalizeTopicName` で NFC に寄せる
 - `package.json` の `dependencies` はサーバーが実行時に読むものだけ。画面側は
   `devDependencies`（vite が `dist` に畳み込む）。理由は `package.json` の `"//"` に
+- Antigravity を選べるのは `ANTIGRAVITY_USERS` の人の個人スペースだけ（規約が契約を何人かで
+  分けるのを禁じている）。スペースの会話は `spaceModel` を、人が待っていない仕事（目標の見回り、
+  命名やタグ付け）は `unattendedModel` / `lightModel` を通す。素の `resolveModel` に
+  トピックのエンジンを渡す道を新しく作ると、共有スペースや無人の仕事に Antigravity が漏れる
 - `DATA_DIR` と `DATA_PATH` は別物。前者は手元で直接動かすときの保存先、
   後者は compose がマウント元に使う。`.env` に両方あるで取り違えやすい
 - Android 殻は `server.url` で NAS を開く。APK に焼かれる URL は

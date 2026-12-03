@@ -17,9 +17,9 @@ export interface Message {
   author?: string
 }
 
-export type EngineId = 'claude'
+export type EngineId = 'claude' | 'antigravity'
 
-/** Claude Code の --effort。考える深さ。浅いほど一文字目が早い。 */
+/** CLI の --effort。考える深さ。浅いほど一文字目が早い。 */
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
 export interface EngineInfo {

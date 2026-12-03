@@ -1,5 +1,8 @@
 import type { Context } from 'hono'
+import type { EngineId } from '../../shared/types'
+import { config } from '../config'
 import { BadRequestError, NotFoundError } from '../errors'
+import { resolveModel, type ModelChoice } from '../agent'
 import type { Audience } from '../agent/prompt'
 import {
   asTopicName,
@@ -44,6 +47,11 @@ export interface Space {
   watch: boolean
   /** 目標とアイデアがあるか。進めた知らせを push で一人に届ける仕組みなので個人だけ。 */
   goals: boolean
+  /**
+   * 選べるエンジン。Antigravity は契約した本人（ANTIGRAVITY_USERS）の個人スペースだけ。
+   * 規約が一つの契約を何人かで分けるのを禁じているので、共有スペースには出さない。
+   */
+  engines: readonly EngineId[]
 }
 
 /** `/media/family/...` と `/api/family/...` で使う区切り。config が USERS に禁じている。 */
@@ -61,6 +69,7 @@ function personalSpace(user: UserName): Space {
     news: true,
     watch: true,
     goals: true,
+    engines: config.antigravityUsers.includes(user) ? ['claude', 'antigravity'] : ['claude'],
   }
 }
 
@@ -83,6 +92,7 @@ function familySpace(): Space {
     news: false,
     watch: false,
     goals: false,
+    engines: ['claude'],
   }
 }
 
@@ -135,4 +145,26 @@ export async function requireTopic(
     throw new NotFoundError('会話が見つかりません')
   }
   return { space, id: found.folder, slug: found.slug }
+}
+
+/** このスペースで選べないエンジンを頼まれたら弾く。指定が無ければ既定に任せるので通す。 */
+export function assertEngine(space: Space, engine: unknown): void {
+  if (engine === undefined || engine === null) return
+  if (!space.engines.includes(engine as EngineId)) {
+    throw new BadRequestError('このスペースでは選べないエンジンです')
+  }
+}
+
+/**
+ * 会話のモデルを決める。選べないエンジンを持っていたら（ANTIGRAVITY_USERS から
+ * 外したあとの会話など）既定に落とす。スペースの会話を CLI に渡す道はここを通す。
+ */
+export function spaceModel(
+  space: Space,
+  engine?: string | null,
+  model?: string | null,
+  effort?: string | null,
+): ModelChoice {
+  const allowed = space.engines.includes(engine as EngineId)
+  return allowed ? resolveModel(engine, model, effort) : resolveModel()
 }

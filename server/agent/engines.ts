@@ -27,6 +27,26 @@ export const ENGINES: EngineInfo[] = [
       { id: 'max', label: 'いちばん深く' },
     ],
   },
+  /**
+   * Google AI Pro の契約で使う。選べるのは ANTIGRAVITY_USERS に書いた人の個人スペースだけ
+   * （規約が一つの契約を何人かで分けるのを禁じているため。docs/202612-antigravity.md）。
+   * Carbon は AI Pro では使えないので載せない。深さは Neon と Hydrogen に共通の四段まで。
+   */
+  {
+    id: 'antigravity',
+    label: 'Antigravity',
+    note: 'Gemini で答える。Web は検索だけで、ページは開かない。',
+    models: [
+      { id: 'gemini-4-neon', label: 'Gemini 4 Neon', effort: true },
+      { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', effort: true },
+    ],
+    efforts: [
+      { id: 'low', label: '浅め' },
+      { id: 'medium', label: 'ふつう' },
+      { id: 'high', label: '深め' },
+      { id: 'xhigh', label: 'もっと深く' },
+    ],
+  },
 ]
 
 export function isEngineId(value: unknown): value is EngineId {

@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { EFFORTS, ENGINES, isEngineId } from './agent/engines'
+import { EFFORTS, ENGINES } from './agent/engines'
 import { isTopicName, normalizeTopicName } from './store/topic-name'
 
 // 手元で `npm run dev` するときのために .env を読む。
@@ -75,11 +75,24 @@ export const config = {
   /** 受け付けるアップロードの最大バイト数。 */
   uploadMaxBytes: num(process.env.UPLOAD_MAX_BYTES, 20 * 1024 * 1024),
 
-  /** トピックに指定が無いときに使うエンジン。 */
-  defaultEngine: isEngineId(process.env.DEFAULT_ENGINE) ? process.env.DEFAULT_ENGINE : 'claude',
+  /**
+   * トピックに指定が無いときと、選べないエンジンを持っていたときに使うエンジン。
+   * 環境変数では変えさせない。Antigravity を既定にすると、家族共有スペースにまで流れる。
+   */
+  defaultEngine: 'claude' as const,
 
   /** 各 CLI の実行ファイル名。PATH 上にあるものを使う。 */
   claudeBin: process.env.CLAUDE_BIN ?? 'claude',
+  antigravityBin: process.env.ANTIGRAVITY_BIN ?? 'agy',
+
+  /**
+   * Antigravity を選べる人。その人の個人スペースでだけ選べる。空なら誰も選べない。
+   * 契約した本人だけを書く。規約が一つの契約を何人かで分けるのを禁じている。
+   */
+  antigravityUsers: list(process.env.ANTIGRAVITY_USERS),
+
+  /** Antigravity の会話に使うモデル。ENGINES にある id。 */
+  antigravityModel: process.env.ANTIGRAVITY_MODEL ?? 'gemini-4-neon',
 
   /** 会話に使うモデル。ENGINES にある id。無い値は捨てて既定に落ちる。 */
   claudeModel: process.env.CLAUDE_MODEL ?? 'claude-haiku-5-5',
@@ -161,4 +174,9 @@ export function assertConfig(): void {
   }
   assertModel('CLAUDE_MODEL', config.claudeModel, 'claude')
   assertModel('CLAUDE_LIGHT_MODEL', config.claudeLightModel, 'claude')
+  assertModel('ANTIGRAVITY_MODEL', config.antigravityModel, 'antigravity')
+  const strangers = config.antigravityUsers.filter((user) => !config.users.includes(user))
+  if (strangers.length > 0) {
+    throw new Error(`ANTIGRAVITY_USERS に USERS に無い名前があります: ${strangers.join(', ')}`)
+  }
 }

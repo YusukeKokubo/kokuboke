@@ -447,7 +447,7 @@ Firebase のプロジェクトを家庭用に一つ作り、次を揃える。
 | メソッド | パス | 内容 |
 | --- | --- | --- |
 | GET | `/api/health` | 稼働確認と同時実行の状況 |
-| GET | `/api/engines` | 選べるエンジンとモデルの一覧 |
+| GET | `/api/users/:user/engines` | そのスペースで選べるエンジンとモデルの一覧（共有スペースは `/api/family/engines`） |
 | GET | `/api/users/:user/topics` | 会話一覧（最後に話した順） |
 | POST | `/api/users/:user/topics` | 会話の作成。URL は uuid、フォルダは日付 |
 | GET | `/api/users/:user/topics/:id` | 会話の取得 |
@@ -522,8 +522,15 @@ Firebase のプロジェクトを家庭用に一つ作り、次を揃える。
 （`CLAUDE_MODEL` で変えられる）。人格は `AGENTS.md` を親まで遡って読ませ、役割の指示は
 `--append-system-prompt` で渡す。道具はツール単位の許可リストで読み取り系だけを通す。
 
-エンジンを選ぶ仕組み自体は残してある。cursor-agent を使っていたころのトピックは
-エンジンに `cursor` を持ったままだが、開くと既定のモデルに落ちて Claude Code で話す。
+`ANTIGRAVITY_USERS` に書いた人の個人スペースでは、Antigravity（agy、Google AI Pro の契約）も
+選べる。モデルは Gemini 4 Neon / Hydrogen で、深さは浅めからもっと深くまでの四段。
+人格の `AGENTS.md` は CLI が親まで遡らないので、サーバーが集めて役割の指示と一緒に本文の先頭に積む。
+道具は自前のエージェント定義で読み取りと Web 検索だけに絞る（ページは開けない）。
+目標の見回りや命名・タグ付けのような人が待っていない仕事は、トピックが Antigravity でも
+Claude Code に回す。共有スペースには出さない。理由と CLI の癖は `docs/202612-antigravity.md`。
+
+cursor-agent を使っていたころのトピックはエンジンに `cursor` を持ったままだが、
+開くと既定のモデルに落ちて Claude Code で話す。
 
 Claude Code のモデルは、どれも選択で考える深さ（`--effort`）も選べる。
 浅めからいちばん深くまでの五段と、おまかせ（`CLAUDE_EFFORT`、空なら CLI の既定）。

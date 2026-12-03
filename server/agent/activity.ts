@@ -28,3 +28,17 @@ const CLAUDE: Record<string, ActivityKind> = {
 export function claudeActivity(name: string): string {
   return LABELS[CLAUDE[name] ?? 'other']
 }
+
+/**
+ * Antigravity の step_update の tool_name。会話で許しているのはこの三つ
+ * （`antigravity.ts` のエージェント定義の tools）。1.5.22 で実際に出た名前。
+ */
+const ANTIGRAVITY: Record<string, ActivityKind> = {
+  read_file: 'read',
+  search_web: 'web',
+  read_url_content: 'fetch',
+}
+
+export function antigravityActivity(name: string): string {
+  return LABELS[ANTIGRAVITY[name] ?? 'other']
+}

@@ -165,6 +165,9 @@ export function spaceApi(base: string, author?: string) {
   const tagAt = (tag: string, suffix = ''): string => `${base}/tags/${path(tag)}${suffix}`
 
   return {
+    /** このスペースで選べるエンジン。Antigravity は契約した本人の個人スペースにだけ出る。 */
+    engines: () => json.get<EngineInfo[]>(`${base}/engines`),
+
     listTopics: () => json.get<Topic[]>(`${base}/topics`),
 
     getTopic: (id: string) => json.get<Topic>(at(id)),
@@ -351,10 +354,8 @@ export function spaceApi(base: string, author?: string) {
 
 export type SpaceApi = ReturnType<typeof spaceApi>
 
-/** どのスペースにも属さない口。エンジンの一覧と、管理画面。 */
+/** どのスペースにも属さない口。管理画面など。 */
 export const api = {
-  engines: () => json.get<EngineInfo[]>('/api/engines'),
-
   /** 共有スペースの直近の一行。個人の会話一覧の入口に出す。 */
   familyActivity: () =>
     json

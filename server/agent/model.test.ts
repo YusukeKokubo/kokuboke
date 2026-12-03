@@ -5,7 +5,7 @@ process.env.USERS = 'taro'
 process.env.CLAUDE_MODEL = 'claude-sonnet-5-5'
 process.env.CLAUDE_LIGHT_MODEL = 'claude-haiku-5-5'
 
-const { lightModel, resolveModel } = await import('./model')
+const { lightModel, resolveModel, unattendedModel } = await import('./model')
 
 describe('lightModel', () => {
   it('エンジンはそのままで、モデルだけ軽いものにする', () => {
@@ -40,5 +40,19 @@ describe('resolveModel の考える深さ', () => {
 
   it('知らないモデルで既定に落ちたときも、既定が選べるなら深さを残す', () => {
     assert.equal(resolveModel('claude', 'claude-unknown', 'medium').effort, 'medium')
+  })
+})
+
+describe('Antigravity', () => {
+  it('段に無い深さは落とす（max は Claude Code だけ）', () => {
+    assert.equal(resolveModel('antigravity', 'gemini-4-neon', 'max').effort, null)
+    assert.equal(resolveModel('antigravity', 'gemini-4-neon', 'xhigh').effort, 'xhigh')
+  })
+
+  it('人が待っていない仕事は Claude Code に回す', () => {
+    assert.equal(lightModel('antigravity').engine, 'claude')
+    assert.equal(unattendedModel(resolveModel('antigravity', 'gemini-4-neon')).engine, 'claude')
+    const claude = resolveModel('claude', 'claude-opus-5-5', 'high')
+    assert.deepEqual(unattendedModel(claude), claude)
   })
 })

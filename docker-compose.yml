@@ -28,6 +28,9 @@ services:
       - ${DATA_PATH:-./data}:/data
       # サブスクリプションのログイン情報。消えると再ログインが要るので必ず永続化する。
       - claude-config:/home/app/.claude
+      # Antigravity は設定もトークン（antigravity-cli/antigravity-oauth-token）も、
+      # 道具を絞ったエージェントの定義も ~/.gemini に置く（ログイン直後の docker diff は空だった）。
+      - antigravity-gemini:/home/app/.gemini
 
     # エンジンとモデルの指定は .env にしかない。ここで渡さないとコンテナに届かず、
     # .env に書いたのに効かない、という食い違いになる（.env はイメージに入らない）。
@@ -131,3 +134,4 @@ services:
 
 volumes:
   claude-config:
+  antigravity-gemini:

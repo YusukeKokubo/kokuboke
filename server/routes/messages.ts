@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import type { ChatEvent, Message } from '../../shared/types'
-import { resolveModel } from '../agent'
+import type { ModelChoice } from '../agent'
 import { applyAutoName, applyAutoTag } from '../agent/auto'
 import { chatPrompt, chatSystemPrompt } from '../agent/prompt'
 import { limiter } from '../agent/queue'
@@ -14,7 +14,7 @@ import { readTagTexts } from '../store/tag'
 import { onReply } from '../goal/jobs'
 import { readTopic, shouldAutoName, shouldAutoTag, topicExists } from '../store/topic'
 import { notifyReply } from '../push/notify'
-import { requireTopic, topicPaths } from './space'
+import { requireTopic, spaceModel, topicPaths } from './space'
 
 export const messages = new Hono()
 
@@ -47,7 +47,7 @@ messages.on('POST', topicPaths('/messages'), async (c) => {
   let userMessage: Message
   let prompt: string
   let systemPrompt: string
-  let choice: ReturnType<typeof resolveModel>
+  let choice: ModelChoice
 
   try {
     if (!(await topicExists(user, id))) {
@@ -78,7 +78,7 @@ messages.on('POST', topicPaths('/messages'), async (c) => {
     const meta = await readTopic(user, id)
     const history = await readRecent(user, id)
 
-    choice = resolveModel(meta.engine, meta.model, meta.effort)
+    choice = spaceModel(space, meta.engine, meta.model, meta.effort)
     systemPrompt = chatSystemPrompt({ audience: space.audience, topicName: meta.name })
     prompt = chatPrompt({
       profile: await space.profile(),

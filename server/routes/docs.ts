@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import type { SummaryEvent } from '../../shared/types'
-import { resolveModel, unfence } from '../agent'
+import { unfence } from '../agent'
 import { organizeDraftPrompt, organizeDraftSystemPrompt, tagNote } from '../agent/prompt'
 import { limiter } from '../agent/queue'
 import { BadRequestError } from '../errors'
@@ -18,7 +18,7 @@ import {
   writeOrganize,
   writeProfile,
 } from '../store/user'
-import { resolveSpace, spacePaths } from './space'
+import { resolveSpace, spaceModel, spacePaths } from './space'
 
 export const docs = new Hono()
 
@@ -51,7 +51,7 @@ docs.on('POST', spacePaths('/organize/draft'), async (c) => {
   const { user } = space
   const tags = await listTags(user)
   const topics = await listTopics(user)
-  const choice = resolveModel(topics[0]?.engine, topics[0]?.model, topics[0]?.effort)
+  const choice = spaceModel(space, topics[0]?.engine, topics[0]?.model, topics[0]?.effort)
   const key = asTopicName('organize')
   if (!key) throw new BadRequestError('方針をまとめられませんでした')
   const release = await limiter.acquire(space.busyKey(key))

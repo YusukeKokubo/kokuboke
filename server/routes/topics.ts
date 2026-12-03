@@ -18,7 +18,7 @@ import {
   updateTopic,
   writeTags,
 } from '../store/topic'
-import { requireTopic, resolveSpace, spacePaths, topicPaths } from './space'
+import { assertEngine, requireTopic, resolveSpace, spacePaths, topicPaths } from './space'
 
 export const topics = new Hono()
 
@@ -35,7 +35,11 @@ async function ensureTags(user: UserName, raw: unknown): Promise<string[]> {
   return [...new Set(names)]
 }
 
-topics.get('/api/engines', (c) => c.json(ENGINES))
+/** そのスペースで選べるエンジン。Antigravity は契約した本人の個人スペースにだけ出る。 */
+topics.on('GET', spacePaths('/engines'), (c) => {
+  const space = resolveSpace(c)
+  return c.json(ENGINES.filter((engine) => space.engines.includes(engine.id)))
+})
 
 topics.get('/api/family/activity', async (c) => c.json({ entry: await readFamilyActivity() }))
 
@@ -44,7 +48,8 @@ topics.on('GET', spacePaths('/topics'), async (c) => {
 })
 
 topics.on('POST', spacePaths('/topics'), async (c) => {
-  const { user } = resolveSpace(c)
+  const space = resolveSpace(c)
+  const { user } = space
   const body = await readJson<{
     name?: string
     engine?: string
@@ -52,6 +57,7 @@ topics.on('POST', spacePaths('/topics'), async (c) => {
     effort?: string
     tags?: unknown
   }>(c.req.raw)
+  assertEngine(space, body.engine)
   return c.json(
     await createTopic(user, {
       name: String(body.name ?? ''),
@@ -86,6 +92,7 @@ topics.on('PATCH', topicPaths('/name'), async (c) => {
 topics.on('PATCH', topicPaths('/model'), async (c) => {
   const { space, id } = await requireTopic(c)
   const body = await readJson<{ engine?: string; model?: string; effort?: string | null }>(c.req.raw)
+  assertEngine(space, body.engine)
   return c.json(await updateTopic(space.user, id, body))
 })
 
