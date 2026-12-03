@@ -78,7 +78,7 @@ export function chatPrompt(input: {
   author?: string
   imagePaths: string[]
   filePaths?: string[]
-  /** 目標の会話なら、その計画（goal/prompt.ts の renderGoal）。 */
+  /** 目標の会話なら、その計画のブロック（goal/prompt.ts の goalChatBlock）。 */
   goal?: string
 }): string {
   const parts: string[] = []
@@ -93,11 +93,7 @@ export function chatPrompt(input: {
     )
   }
 
-  if (input.goal) {
-    parts.push(
-      `<goal>\nこの会話は、本人が預けた目標の会話です。あなたは間隔を空けて裏で一歩ずつ進め、その中身をこの会話に積んでいます。\n計画は画面の上に出ていて、本人が手で直せます。\n\n${input.goal}\n</goal>`,
-    )
-  }
+  if (input.goal) parts.push(input.goal)
 
   parts.push(`<conversation>\n${renderHistory(input.history)}\n</conversation>`)
 

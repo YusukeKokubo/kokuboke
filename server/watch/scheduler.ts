@@ -1,18 +1,10 @@
 import { config } from '../config'
+import { isQuiet } from '../lib/day'
 import { assertUser, type UserName } from '../store/paths'
 import { readWatches, readWatchState } from '../store/watch'
 import { runWatch } from './jobs'
 
 const TICK_MS = 60 * 1000
-
-/** 夜は見に行かない。夜中に通知を鳴らさないため。止めていた間の分は朝いちばんに見る。 */
-const QUIET_FROM = 22
-const QUIET_UNTIL = 7
-
-export function isQuiet(now: Date): boolean {
-  const hour = now.getHours()
-  return hour >= QUIET_FROM || hour < QUIET_UNTIL
-}
 
 /** 前に見てから間隔が過ぎたか。読めなかった回も「見た」に数える（すぐ叩き直して相手に迷惑をかけない）。 */
 export function isDue(checkedAt: string | null, everyHours: number, now: Date): boolean {

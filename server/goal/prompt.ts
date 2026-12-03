@@ -13,6 +13,16 @@ export function renderGoal(plan: GoalPlan, options: { ids: boolean }): string {
   return [`達成した姿: ${plan.outcome || '（まだ決めていない）'}`, '手順:', ...steps].join('\n')
 }
 
+/** 普段の会話のプロンプトに添える、目標の会話の説明と計画。 */
+export function goalChatBlock(plan: GoalPlan): string {
+  return `<goal>
+この会話は、本人が預けた目標の会話です。あなたは間隔を空けて裏で一歩ずつ進め、その中身をこの会話に積んでいます。
+計画は画面の上に出ていて、本人が手で直せます。
+
+${renderGoal(plan, { ids: false })}
+</goal>`
+}
+
 export function goalSystemPrompt(user: string): string {
   return `あなたは家族向けのチャットアプリの中で、「${user}」さんが預けた目標やアイデアを、裏で一歩ずつ進める係です。
 

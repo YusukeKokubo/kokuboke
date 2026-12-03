@@ -204,7 +204,8 @@ export async function resolveTopic(
   return null
 }
 
-async function locate(user: UserName, ref: string): Promise<TopicName> {
+/** URL の id かフォルダ名から、いまのフォルダを探す。無ければ 404。 */
+export async function locate(user: UserName, ref: string): Promise<TopicName> {
   const found = await resolveTopic(user, ref)
   if (!found) notFoundIfMissing({ code: 'ENOENT' })
   return found.folder

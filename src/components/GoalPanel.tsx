@@ -21,6 +21,8 @@ import {
   GOAL_EVERY_DAYS,
   GOAL_HOUR_FROM,
   GOAL_HOUR_TO,
+  type GoalEveryDays,
+  type GoalPatch,
   type GoalPlan,
   type GoalState,
   type GoalStep,
@@ -39,7 +41,7 @@ const NEXT_STATE: Record<GoalStepState, GoalStepState> = { todo: 'doing', doing:
 
 const STATE_ICON = { todo: Circle, doing: CircleDot, done: CircleCheck, dropped: CircleX } as const
 
-const EVERY_LABEL: Record<number, string> = { 1: '毎日', 2: '2 日ごと', 3: '3 日ごと', 7: '週に一度' }
+const EVERY_LABEL: Record<GoalEveryDays, string> = { 1: '毎日', 2: '2 日ごと', 3: '3 日ごと', 7: '週に一度' }
 
 const HOURS = Array.from({ length: GOAL_HOUR_TO - GOAL_HOUR_FROM + 1 }, (_, i) => i + GOAL_HOUR_FROM)
 
@@ -100,8 +102,6 @@ export function GoalPanel({
       const next = await run()
       setState(next)
       wasWorking.current = next.working !== null
-      // 裏の仕事を始めた呼び出しは 202 で返り、working はまだ載っとらんことがある。すぐ読み直す。
-      await load()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'うまくいかんかった')
     }
@@ -181,8 +181,6 @@ export function GoalPanel({
   )
 }
 
-type GoalPatch = Partial<Pick<GoalPlan, 'outcome' | 'steps' | 'everyDays' | 'hour' | 'paused'>>
-
 function GoalBody({
   plan,
   working,
@@ -226,7 +224,7 @@ function GoalBody({
         <select
           className={SELECT_CLASS}
           value={plan.everyDays}
-          onChange={(event) => void onSave({ everyDays: Number(event.target.value) as GoalPlan['everyDays'] })}
+          onChange={(event) => void onSave({ everyDays: Number(event.target.value) as GoalEveryDays })}
           aria-label="進める間隔"
         >
           {GOAL_EVERY_DAYS.map((days) => (

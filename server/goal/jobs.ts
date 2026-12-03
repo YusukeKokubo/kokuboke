@@ -1,17 +1,17 @@
-import type { GoalPlan, GoalWork, Message, Plan } from '../../shared/types'
+import type { GoalWork, Message, Plan } from '../../shared/types'
 import { collectAgent, resolveModel, unfence } from '../agent'
 import { limiter } from '../agent/queue'
-import { BadRequestError, NotFoundError } from '../errors'
+import { BadRequestError } from '../errors'
 import { cluesOf } from '../lib/clues'
-import { nowLabel } from '../lib/day'
+import { isQuiet, nowLabel } from '../lib/day'
 import { notifyUser } from '../push/notify'
-import { changePlan, listPlans, MAX_GOALS, readPlan } from '../store/goal'
+import { changeGoal, changeIdea, changePlan, listPlans, MAX_GOALS, readPlanOf } from '../store/goal'
 import { appendMessage, readAll } from '../store/log'
-import { topicDir, type TopicName, type UserName } from '../store/paths'
-import { AUTO_NAME_LAST, createTopic, readMeta, renameTopic, resolveTopic } from '../store/topic'
+import { topicDir, type UserName } from '../store/paths'
+import { AUTO_NAME_LAST, createTopic, locate, readMeta, renameTopic } from '../store/topic'
 import { readProfile } from '../store/user'
 import { describeStepChanges, newGoalPlan, newIdeaPlan, parseDraft, parseWork } from './plan'
-import { draftPrompt, expandPrompt, goalSystemPrompt, workPrompt } from './prompt'
+import { draftPrompt, expandPrompt, goalChatBlock, goalSystemPrompt, workPrompt } from './prompt'
 
 /** Web を何度も引くので長めに待つ。 */
 const AGENT_TIMEOUT_MS = 10 * 60 * 1000
@@ -30,14 +30,24 @@ export function workOf(user: UserName, slug: string): GoalWork | null {
   return working.get(key(user, slug)) ?? null
 }
 
-/** 裏で回す。同じ会話で何か走っていれば何もしない。 */
-function start(user: UserName, slug: string, work: GoalWork, run: () => Promise<void>): void {
+/**
+ * 裏で回す。同じ会話で何か走っていれば何もしない。working は呼んだその場で立つので、
+ * 返事を返す前に画面へ載る。終わりを待ちたい見回りのために、終わる Promise を返す（投げない）。
+ */
+function start(user: UserName, slug: string, work: GoalWork, run: () => Promise<void>): Promise<void> {
   const k = key(user, slug)
-  if (working.has(k)) return
+  if (working.has(k)) return Promise.resolve()
   working.set(k, work)
-  void run()
+  return run()
     .catch((error) => console.error(`[goal] ${user} の ${slug} で ${work} に失敗しました`, error))
     .finally(() => working.delete(k))
+}
+
+/** 計画を見て、次にやる仕事を裏で始める。アイデアは広げ、手順の無い目標は計画を立て、あとは一回分進める。 */
+export function startNext(user: UserName, slug: string, plan: Plan): Promise<void> {
+  if (plan.kind === 'idea') return start(user, slug, 'expanding', () => expandIdea(user, slug))
+  if (plan.steps.length === 0) return start(user, slug, 'drafting', () => draftGoal(user, slug))
+  return start(user, slug, 'running', () => runGoal(user, slug))
 }
 
 function topicPath(user: UserName, slug: string): string {
@@ -47,12 +57,6 @@ function topicPath(user: UserName, slug: string): string {
 function firstLine(text: string): string {
   const line = text.split('\n').find((row) => row.trim()) ?? text
   return [...line.replace(/[#*_`>|]/g, '').trim()].slice(0, PUSH_BODY_CHARS).join('')
-}
-
-async function locate(user: UserName, slug: string): Promise<TopicName> {
-  const found = await resolveTopic(user, slug)
-  if (!found) throw new NotFoundError('会話が見つからないよ')
-  return found.folder
 }
 
 /** 会話のモデルで CLI を回す。作業ディレクトリは会話のフォルダで、人格の AGENTS.md は親から読む。 */
@@ -75,12 +79,17 @@ async function runAgent(user: UserName, slug: string, prompt: string): Promise<s
 }
 
 /** あなた（AI）の発言として会話に積む。名前を変えるとフォルダが変わるので、書く直前に探す。 */
-async function say(user: UserName, slug: string, text: string): Promise<void> {
-  const message: Message = { id: crypto.randomUUID(), role: 'assistant', text, images: [], at: new Date().toISOString() }
+async function say(user: UserName, slug: string, text: string, at = new Date().toISOString()): Promise<void> {
+  const message: Message = { id: crypto.randomUUID(), role: 'assistant', text, images: [], at }
   await appendMessage(user, await locate(user, slug), message)
 }
 
+/** 端末へ知らせる。仕事が長引いて夜に入ったら鳴らさない（中身は会話に残っている）。 */
 async function tell(user: UserName, slug: string, text: string): Promise<void> {
+  if (isQuiet(new Date())) {
+    console.log(`[goal] ${user} の ${slug} は夜に入ったので知らせない`)
+    return
+  }
   const folder = await locate(user, slug)
   const meta = await readMeta(user, folder)
   const sent = await notifyUser({ recipient: user, title: meta.name || '目標', body: firstLine(text), path: topicPath(user, slug) })
@@ -109,25 +118,32 @@ export async function createGoal(user: UserName, input: { text: string; kind: Pl
   const topic = await createTopic(user, { name: provisionalName(text) })
   const folder = await locate(user, topic.slug)
   await appendMessage(user, folder, { id: crypto.randomUUID(), role: 'user', text, images: [], at: new Date().toISOString() })
-  await changePlan(user, topic.slug, () => (input.kind === 'goal' ? newGoalPlan() : newIdeaPlan()))
-
-  if (input.kind === 'goal') startDraft(user, topic.slug)
-  else startExpand(user, topic.slug)
+  const plan = await changePlan(user, topic.slug, () => (input.kind === 'goal' ? newGoalPlan() : newIdeaPlan()))
+  if (plan) void startNext(user, topic.slug, plan)
   return topic.slug
 }
 
 /** アイデアを目標にする。会話はそのままで、計画づくりから始める。 */
 export async function promoteIdea(user: UserName, slug: string): Promise<void> {
-  const plan = await changePlan(user, slug, (current) => (current?.kind === 'idea' ? newGoalPlan() : null))
+  // 広げとる最中に目標へ変えると、計画づくりが始まらんまま手順の無い目標が残る。
+  if (workOf(user, slug)) throw new BadRequestError('いま広げとる最中だよ。終わってから押してね')
+  const plan = await changeIdea(user, slug, () => newGoalPlan())
   if (!plan) throw new BadRequestError('アイデアではないよ')
-  startDraft(user, slug)
+  void startNext(user, slug, plan)
+}
+
+/**
+ * 普段の会話で本人が発言したとき。返事待ちの問いがあれば外し（返事が来たので次から進める）、
+ * 目標の会話ならプロンプトに添える計画を返す。
+ */
+export async function onReply(user: UserName, slug: string): Promise<string | undefined> {
+  const plan = await readPlanOf(user, slug)
+  if (plan?.kind !== 'goal') return undefined
+  if (plan.ask) await changeGoal(user, slug, (current) => ({ ...current, ask: null }))
+  return goalChatBlock(plan)
 }
 
 // --- 計画づくり ---
-
-export function startDraft(user: UserName, slug: string): void {
-  start(user, slug, 'drafting', () => draftGoal(user, slug))
-}
 
 async function draftGoal(user: UserName, slug: string, now = new Date()): Promise<void> {
   const raw = await runAgent(
@@ -142,14 +158,15 @@ async function draftGoal(user: UserName, slug: string, now = new Date()): Promis
     return
   }
 
-  if (draft.name) {
-    // 自動の名付けと同じ扱いにする。人が後から直した名前は、二度と上書きしない。
+  // 名前が仮のまま（本人の最初の言葉の頭）のときだけ付ける。人が直した名前と、前に付けた名前は残す。
+  const first = (await conversationOf(user, slug)).find((message) => message.role === 'user')
+  const meta = await readMeta(user, await locate(user, slug))
+  if (draft.name && first && meta.name === provisionalName(first.text)) {
     await renameTopic(user, slug, { name: draft.name, autoAt: AUTO_NAME_LAST }).catch((error) =>
       console.error(`[goal] ${user} の ${slug} に名前を付けられませんでした`, error),
     )
   }
-  await changePlan(user, slug, (current) => {
-    if (current?.kind !== 'goal') return null
+  await changeGoal(user, slug, (current) => {
     return {
       ...current,
       outcome: draft.outcome,
@@ -168,15 +185,13 @@ async function draftGoal(user: UserName, slug: string, now = new Date()): Promis
 
 // --- 進める ---
 
-export function startRun(user: UserName, slug: string): void {
-  start(user, slug, 'running', () => runGoal(user, slug))
-}
-
-/** 一回分だけ進める。読めなかった回も「進めた」に数え、次の間隔まで待つ（毎分叩き直さない）。 */
+/**
+ * 一回分だけ進める。始める前に「進めた」と書いて、その回の枠を取る。
+ * CLI が落ちても読めなくても次の間隔まで待つ（見回りが毎分 CLI を起こし直さない）。
+ */
 async function runGoal(user: UserName, slug: string, now = new Date()): Promise<void> {
-  const plan = await readPlan(user, await locate(user, slug))
-  if (plan?.kind !== 'goal') return
-  if (plan.steps.length === 0) return draftGoal(user, slug, now)
+  const plan = await changeGoal(user, slug, (current) => ({ ...current, lastRunAt: now.toISOString() }))
+  if (!plan) return
 
   const raw = await runAgent(
     user,
@@ -186,14 +201,12 @@ async function runGoal(user: UserName, slug: string, now = new Date()): Promise<
   const work = parseWork(raw, plan.steps)
   if (!work) {
     console.error(`[goal] ${user} の ${slug} を進められませんでした: ${raw.slice(0, 200)}`)
-    await changePlan(user, slug, (current) => (current?.kind === 'goal' ? { ...current, lastRunAt: now.toISOString() } : null))
     return
   }
 
   let changes: string[] = []
-  await changePlan(user, slug, (current) => {
-    if (current?.kind !== 'goal') return null
-    const next: GoalPlan = { ...current, ask: work.ask, lastRunAt: now.toISOString() }
+  await changeGoal(user, slug, (current) => {
+    const next = { ...current, ask: work.ask }
     if (work.steps) {
       changes = describeStepChanges(current.steps, work.steps)
       if (changes.length > 0) {
@@ -214,18 +227,14 @@ async function runGoal(user: UserName, slug: string, now = new Date()): Promise<
 
 /** AI が最後に直す前の手順に戻す。 */
 export async function revertSteps(user: UserName, slug: string): Promise<Plan> {
-  const plan = await changePlan(user, slug, (current) =>
-    current?.kind === 'goal' && current.previousSteps ? { ...current, steps: current.previousSteps, previousSteps: null } : null,
+  const plan = await changeGoal(user, slug, (current) =>
+    current.previousSteps ? { ...current, steps: current.previousSteps, previousSteps: null } : null,
   )
   if (!plan) throw new BadRequestError('戻せる直しが無いよ')
   return plan
 }
 
 // --- アイデア ---
-
-export function startExpand(user: UserName, slug: string): void {
-  start(user, slug, 'expanding', () => expandIdea(user, slug))
-}
 
 async function expandIdea(user: UserName, slug: string, now = new Date()): Promise<void> {
   const raw = await runAgent(
@@ -238,14 +247,19 @@ async function expandIdea(user: UserName, slug: string, now = new Date()): Promi
     return
   }
   await say(user, slug, raw.trim())
-  await changePlan(user, slug, (current) => (current?.kind === 'idea' ? { ...current, expandedAt: new Date().toISOString() } : null))
+  await changeIdea(user, slug, (current) => ({ ...current, expandedAt: new Date().toISOString() }))
   await tell(user, slug, raw.trim())
 }
 
-/** 触られないままひと月たったアイデアに、一度だけ聞く。CLI は起こさない。 */
+/**
+ * 触られないままひと月たったアイデアに、一度だけ聞く。CLI は起こさない。
+ * 先に「聞いた」と書く。書いてから落ちても、毎分聞き直さない。聞いた時刻と発言の時刻を揃え、
+ * 聞いた後に本人が触らん限り、二度は聞かない（isIdeaStale）。
+ */
 export async function nudgeIdea(user: UserName, slug: string): Promise<void> {
   const text = 'このアイデア、ひと月そのままになっとるよ。どうする？　進めるなら上の「目標にする」を押してね。もう要らんなら会話ごと消してもええよ。'
-  await say(user, slug, text)
-  await changePlan(user, slug, (current) => (current?.kind === 'idea' ? { ...current, nudgedAt: new Date().toISOString() } : null))
+  const at = new Date().toISOString()
+  await changeIdea(user, slug, (current) => ({ ...current, nudgedAt: at }))
+  await say(user, slug, text, at)
   await tell(user, slug, text)
 }

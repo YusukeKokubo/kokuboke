@@ -3,7 +3,7 @@ import { describe, it } from 'node:test'
 
 process.env.TZ = 'Asia/Tokyo'
 
-const { describeStepChanges, isGoalDue, isIdeaStale, mergeSteps, newGoalPlan, nextRunAt, normalizePlan, parseDraft, parseWork } =
+const { applyGoalPatch, describeStepChanges, isGoalDue, isIdeaStale, mergeSteps, newGoalPlan, nextRunAt, normalizePlan, parseDraft, parseWork } =
   await import('./plan')
 
 function counter(): () => string {
@@ -156,5 +156,33 @@ describe('normalizePlan', () => {
   it('目標でもアイデアでもなければ null', () => {
     assert.equal(normalizePlan({ kind: 'diary' }), null)
     assert.equal(normalizePlan(null), null)
+  })
+})
+
+describe('applyGoalPatch', () => {
+  const now = new Date('2026-12-08T09:00:00+09:00')
+  const plan = {
+    ...newGoalPlan(),
+    steps: [{ id: 'a', text: 'x', state: 'doing' as const }],
+    paused: true,
+    lastRunAt: '2026-12-01T21:00:00+09:00',
+    previousSteps: [],
+  }
+
+  it('再開したらその時から数え直す', () => {
+    assert.equal(applyGoalPatch(plan, { paused: false }, now).lastRunAt, now.toISOString())
+  })
+
+  it('手順を直したら AI の直しを戻す先は消す。同じ id は一つにする', () => {
+    const next = applyGoalPatch(plan, { steps: [{ id: 'a', text: 'y' }, { id: 'a', text: 'z' }] }, now)
+    assert.deepEqual(next.steps.map((step) => step.text), ['y'])
+    assert.equal(next.previousSteps, null)
+  })
+
+  it('形の合わない欄は無視する', () => {
+    const next = applyGoalPatch(plan, { everyDays: 5, hour: 23, outcome: 3 }, now)
+    assert.equal(next.everyDays, plan.everyDays)
+    assert.equal(next.hour, plan.hour)
+    assert.equal(next.outcome, plan.outcome)
   })
 })

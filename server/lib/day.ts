@@ -34,3 +34,15 @@ const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土']
 export function nowLabel(at: Date): string {
   return `${at.getMonth() + 1}月${at.getDate()}日（${WEEKDAYS[at.getDay()]}）${localTime(at)}`
 }
+
+/**
+ * 夜（22〜7 時）は裏方の仕事を始めず、通知も鳴らさない。止めていた間の分は朝いちばんにやる。
+ * 目標を進める時の範囲（shared/types.ts の GOAL_HOUR_FROM〜GOAL_HOUR_TO）もこれに合わせてある。
+ */
+export const QUIET_FROM = 22
+export const QUIET_UNTIL = 7
+
+export function isQuiet(now: Date): boolean {
+  const hour = now.getHours()
+  return hour >= QUIET_FROM || hour < QUIET_UNTIL
+}

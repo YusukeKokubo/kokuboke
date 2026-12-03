@@ -413,7 +413,7 @@ export interface WatchDetail {
 export const GOAL_EVERY_DAYS = [1, 2, 3, 7] as const
 export type GoalEveryDays = (typeof GOAL_EVERY_DAYS)[number]
 
-/** 進める時の範囲。夜（22〜7 時）は通知を鳴らさないので選べない。 */
+/** 進める時の範囲。夜（server/lib/day.ts の QUIET_FROM〜QUIET_UNTIL）は通知を鳴らさないので選べない。 */
 export const GOAL_HOUR_FROM = 7
 export const GOAL_HOUR_TO = 21
 
@@ -451,6 +451,9 @@ export interface GoalPlan {
   /** AI が最後に直す前の手順。「戻す」で戻す。戻したら null。 */
   previousSteps: GoalStep[] | null
 }
+
+/** 本人が画面から直せる欄。送った欄だけ変わる。 */
+export type GoalPatch = Partial<Pick<GoalPlan, 'outcome' | 'steps' | 'everyDays' | 'hour' | 'paused'>>
 
 /** アイデア。放り込んだらすぐ一度広げ、触られないままひと月たったら一度だけ聞く。 */
 export interface IdeaPlan {

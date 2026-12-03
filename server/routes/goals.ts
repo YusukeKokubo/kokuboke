@@ -1,21 +1,27 @@
 import { Hono, type Context } from 'hono'
 import type { GoalOverview, GoalState, GoalView, Plan } from '../../shared/types'
 import { BadRequestError, NotFoundError } from '../errors'
-import { createGoal, promoteIdea, revertSteps, startDraft, startExpand, startRun, workOf } from '../goal/jobs'
-import { isEveryDays, isGoalHour, nextRunAt, normalizeSteps } from '../goal/plan'
+import { createGoal, promoteIdea, revertSteps, startNext, workOf } from '../goal/jobs'
+import { applyGoalPatch, nextRunAt } from '../goal/plan'
 import { readJson } from '../lib/body'
 import { listDeviceTokens } from '../store/device'
-import { changePlan, listPlans, readPlan } from '../store/goal'
+import { changeGoal, listPlans, readPlan } from '../store/goal'
 import type { UserName } from '../store/paths'
 import { requireTopic, resolveSpace, spacePaths, topicPaths, type Space } from './space'
 
 export const goals = new Hono()
 
-/** 目標は個人だけ。進めた知らせは push で一人に届ける仕組みなので。共有スペースの一覧は 404 にする。 */
-function goalSpace(c: Context): Space {
-  const space = resolveSpace(c)
+/** 目標は個人だけ。進めた知らせは push で一人に届ける仕組みなので。共有スペースの経路は 404 にする。 */
+function assertGoals(space: Space): Space {
   if (!space.goals) throw new NotFoundError('共有スペースに目標は無いよ')
   return space
+}
+
+/** 目標の会話の経路。共有スペースなら 404。 */
+async function requireGoalTopic(c: Context) {
+  const found = await requireTopic(c)
+  assertGoals(found.space)
+  return { user: found.space.user, folder: found.id, slug: found.slug }
 }
 
 function stateOf(user: UserName, slug: string, plan: Plan | null): GoalState {
@@ -24,14 +30,14 @@ function stateOf(user: UserName, slug: string, plan: Plan | null): GoalState {
 }
 
 goals.on('GET', spacePaths('/goals'), async (c) => {
-  const { user } = goalSpace(c)
+  const { user } = assertGoals(resolveSpace(c))
   const rows: GoalView[] = (await listPlans(user)).map(({ topic, plan }) => ({ topic, ...stateOf(user, topic.slug, plan), plan }))
   return c.json<GoalOverview>({ goals: rows, hasDevice: (await listDeviceTokens(user)).length > 0 })
 })
 
 /** 目標かアイデアを預かる。会話を作って、その id を返す。計画づくりは裏で回す。 */
 goals.on('POST', spacePaths('/goals'), async (c) => {
-  const { user } = goalSpace(c)
+  const { user } = assertGoals(resolveSpace(c))
   const body = await readJson<Record<string, unknown>>(c.req.raw)
   const text = typeof body.text === 'string' ? body.text : ''
   const kind = body.kind === 'idea' ? 'idea' : 'goal'
@@ -45,53 +51,31 @@ goals.on('GET', topicPaths('/goal'), async (c) => {
   return c.json<GoalState>(stateOf(space.user, slug, await readPlan(space.user, id)))
 })
 
-/** 本人が計画を直す。手順を直したら、AI の直しを戻す先は消す（本人の直しを上書きしない）。 */
+/** 本人が計画を直す。 */
 goals.on('PUT', topicPaths('/goal'), async (c) => {
-  const { space, slug } = await requireTopic(c)
-  goalSpace(c)
-  const body = await readJson<Record<string, unknown>>(c.req.raw)
-  const plan = await changePlan(space.user, slug, (current) => {
-    if (current?.kind !== 'goal') return null
-    const next = { ...current }
-    if (typeof body.outcome === 'string') next.outcome = body.outcome.trim().slice(0, 200)
-    if (Array.isArray(body.steps)) {
-      next.steps = normalizeSteps(body.steps)
-      next.previousSteps = null
-    }
-    if (isEveryDays(body.everyDays)) next.everyDays = body.everyDays
-    if (isGoalHour(body.hour)) next.hour = body.hour
-    if (typeof body.paused === 'boolean') {
-      next.paused = body.paused
-      // 止めていた間の分をまとめて取り返さないよう、再開した日から数え直す。
-      if (current.paused && !body.paused) next.lastRunAt = new Date().toISOString()
-    }
-    return next
-  })
+  const { user, slug } = await requireGoalTopic(c)
+  const body = await readJson<unknown>(c.req.raw)
+  const plan = await changeGoal(user, slug, (current) => applyGoalPatch(current, body, new Date()))
   if (!plan) throw new BadRequestError('目標ではないよ')
-  return c.json<GoalState>(stateOf(space.user, slug, plan))
+  return c.json<GoalState>(stateOf(user, slug, plan))
 })
 
 /** 今すぐ進める。計画がまだ無ければ計画を立て、アイデアなら広げる。画面は working を見て待つ。 */
 goals.on('POST', topicPaths('/goal/run'), async (c) => {
-  const { space, id, slug } = await requireTopic(c)
-  goalSpace(c)
-  const plan = await readPlan(space.user, id)
+  const { user, folder, slug } = await requireGoalTopic(c)
+  const plan = await readPlan(user, folder)
   if (!plan) throw new BadRequestError('目標ではないよ')
-  if (plan.kind === 'idea') startExpand(space.user, slug)
-  else if (plan.steps.length === 0) startDraft(space.user, slug)
-  else startRun(space.user, slug)
-  return c.json<GoalState>(stateOf(space.user, slug, plan), 202)
+  void startNext(user, slug, plan)
+  return c.json<GoalState>(stateOf(user, slug, plan), 202)
 })
 
 goals.on('POST', topicPaths('/goal/revert'), async (c) => {
-  const { space, slug } = await requireTopic(c)
-  goalSpace(c)
-  return c.json<GoalState>(stateOf(space.user, slug, await revertSteps(space.user, slug)))
+  const { user, slug } = await requireGoalTopic(c)
+  return c.json<GoalState>(stateOf(user, slug, await revertSteps(user, slug)))
 })
 
 goals.on('POST', topicPaths('/goal/promote'), async (c) => {
-  const { space, id, slug } = await requireTopic(c)
-  goalSpace(c)
-  await promoteIdea(space.user, slug)
-  return c.json<GoalState>(stateOf(space.user, slug, await readPlan(space.user, id)), 202)
+  const { user, folder, slug } = await requireGoalTopic(c)
+  await promoteIdea(user, slug)
+  return c.json<GoalState>(stateOf(user, slug, await readPlan(user, folder)), 202)
 })

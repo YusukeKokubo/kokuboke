@@ -26,14 +26,11 @@ import type {
   UpdateResult,
   UpdateStatus,
   Watch,
-  GoalOverview,
-  GoalPlan,
-  GoalState,
-  Plan,
   WatchDetail,
   WatchOverview,
   WatchView,
 } from '../../shared/types'
+import type { GoalOverview, GoalPatch, GoalState, Plan } from '../../shared/types'
 import type { ConsultTurn } from '../../shared/tag-consult'
 
 /** 見張りを足す・直すときに送る分。見に行くページは AI が探すので送らない。 */
@@ -281,7 +278,7 @@ export function spaceApi(base: string, author?: string) {
     /** 会話の頭に出す計画。計画の無い会話は plan が null。 */
     getGoal: (topic: string) => json.get<GoalState>(`${base}/topics/${path(topic)}/goal`),
 
-    saveGoal: (topic: string, patch: Partial<Pick<GoalPlan, 'outcome' | 'steps' | 'everyDays' | 'hour' | 'paused'>>) =>
+    saveGoal: (topic: string, patch: GoalPatch) =>
       json.send<GoalState>('PUT', `${base}/topics/${path(topic)}/goal`, patch),
 
     /** 今すぐ進める（計画が無ければ立てる、アイデアなら広げる）。終わったかは getGoal の working で見る。 */

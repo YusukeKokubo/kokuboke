@@ -116,12 +116,12 @@ export function newsBookHref(home: string): string {
   return `${newsHref(home)}/interests`
 }
 
-/** 見張りの一覧への経路。会話 id より先に置くので、`:id` に食われない。 */
 /** 目標とアイデアの一覧への経路。会話 id より先に置くので、`:id` に食われない。 */
 export function goalsHref(home: string): string {
   return `${home}/goals`
 }
 
+/** 見張りの一覧への経路。会話 id より先に置くので、`:id` に食われない。 */
 export function watchHref(home: string): string {
   return `${home}/watch`
 }

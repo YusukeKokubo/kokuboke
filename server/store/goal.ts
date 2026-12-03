@@ -1,10 +1,10 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { Plan, Topic } from '../../shared/types'
+import type { GoalPlan, IdeaPlan, Plan, Topic } from '../../shared/types'
 import { normalizePlan } from '../goal/plan'
-import { NotFoundError } from '../errors'
+import { serialize } from '../lib/serialize'
 import { topicDir, type TopicName, type UserName } from './paths'
-import { listFolders, readTopic, resolveTopic } from './topic'
+import { listFolders, locate, readTopic } from './topic'
 
 /** 一人が持てる目標とアイデアの数。見回りで CLI を起こす回数を抑える。 */
 export const MAX_GOALS = 20
@@ -23,46 +23,37 @@ export async function readPlan(user: UserName, folder: TopicName): Promise<Plan 
   }
 }
 
-async function writePlan(user: UserName, folder: TopicName, plan: Plan): Promise<void> {
-  await fs.writeFile(planFile(user, folder), JSON.stringify(plan, null, 2) + '\n')
-}
-
-/** 読んで直して書くを、会話ごとに一つずつ通す。裏の仕事と画面からの直しが重なることがある。 */
-const queues = new Map<string, Promise<unknown>>()
-
-async function serialize<T>(key: string, run: () => Promise<T>): Promise<T> {
-  const previous = queues.get(key) ?? Promise.resolve()
-  const result = previous.catch(() => {}).then(run)
-  queues.set(key, result)
-  try {
-    return await result
-  } finally {
-    if (queues.get(key) === result) queues.delete(key)
-  }
+export async function readPlanOf(user: UserName, slug: string): Promise<Plan | null> {
+  return readPlan(user, await locate(user, slug))
 }
 
 /**
  * URL の id から会話を探して計画を直す。会話の名前を変えるとフォルダ名も変わるので、
- * 書く直前に探し直す。change が null を返したら書かない。
+ * 書く直前に探し直す。裏の仕事と画面からの直しが重なるので、会話ごとに一つずつ通す。
+ * change が null を返したら書かない。
  */
 export async function changePlan(
   user: UserName,
   slug: string,
   change: (plan: Plan | null) => Plan | null,
 ): Promise<Plan | null> {
-  return serialize(`${user}:${slug}`, async () => {
-    const found = await resolveTopic(user, slug)
-    if (!found) throw new NotFoundError('会話が見つからないよ')
-    const next = change(await readPlan(user, found.folder))
-    if (next) await writePlan(user, found.folder, next)
+  return serialize(`goal:${user}:${slug}`, async () => {
+    const folder = await locate(user, slug)
+    const next = change(await readPlan(user, folder))
+    if (next) await fs.writeFile(planFile(user, folder), JSON.stringify(next, null, 2) + '\n')
     return next
   })
 }
 
-export async function readPlanOf(user: UserName, slug: string): Promise<Plan | null> {
-  const found = await resolveTopic(user, slug)
-  if (!found) throw new NotFoundError('会話が見つからないよ')
-  return readPlan(user, found.folder)
+/** 目標のときだけ直す。目標でなければ何もせず null。 */
+export async function changeGoal(user: UserName, slug: string, change: (plan: GoalPlan) => GoalPlan | null): Promise<GoalPlan | null> {
+  const next = await changePlan(user, slug, (plan) => (plan?.kind === 'goal' ? change(plan) : null))
+  return next?.kind === 'goal' ? next : null
+}
+
+/** アイデアのときだけ直す。 */
+export async function changeIdea(user: UserName, slug: string, change: (plan: IdeaPlan) => Plan | null): Promise<Plan | null> {
+  return changePlan(user, slug, (plan) => (plan?.kind === 'idea' ? change(plan) : null))
 }
 
 /** 計画の付いた会話。新しく話した順。 */

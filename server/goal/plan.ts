@@ -5,6 +5,7 @@ import {
   GOAL_HOUR_TO,
   type GoalAsk,
   type GoalEveryDays,
+  type GoalPatch,
   type GoalPlan,
   type GoalStep,
   type GoalStepState,
@@ -76,9 +77,10 @@ function normalizeStep(raw: unknown): GoalStep | null {
 }
 
 export function normalizeSteps(raw: unknown): GoalStep[] {
+  const seen = new Set<string>()
   return (Array.isArray(raw) ? raw : [])
     .map(normalizeStep)
-    .filter((step): step is GoalStep => step !== null)
+    .filter((step): step is GoalStep => step !== null && !seen.has(step.id) && Boolean(seen.add(step.id)))
     .slice(0, MAX_STEPS)
 }
 
@@ -112,6 +114,28 @@ export function normalizePlan(raw: unknown): Plan | null {
     ask: normalizeAsk(row.ask),
     previousSteps: row.previousSteps === null || row.previousSteps === undefined ? null : normalizeSteps(row.previousSteps),
   }
+}
+
+/**
+ * 本人の直しを当てる。送られてきた欄のうち、形の合うものだけ使う。
+ * 手順を直したら、AI の直しを戻す先は消す（戻すと本人の直しを消してしまう）。
+ * 止めていたのを再開したら、その時から数え直す（止めていた間の分をまとめて取り返さない）。
+ */
+export function applyGoalPatch(current: GoalPlan, raw: unknown, now: Date): GoalPlan {
+  const patch = record(raw) as Record<keyof GoalPatch, unknown>
+  const next: GoalPlan = { ...current }
+  if (typeof patch.outcome === 'string') next.outcome = str(patch.outcome, OUTCOME_CHARS)
+  if (Array.isArray(patch.steps)) {
+    next.steps = normalizeSteps(patch.steps)
+    next.previousSteps = null
+  }
+  if (isEveryDays(patch.everyDays)) next.everyDays = patch.everyDays
+  if (isGoalHour(patch.hour)) next.hour = patch.hour
+  if (typeof patch.paused === 'boolean') {
+    next.paused = patch.paused
+    if (current.paused && !patch.paused) next.lastRunAt = now.toISOString()
+  }
+  return next
 }
 
 /**

@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { WATCH_EVERY_HOURS, type Watch, type WatchHit, type WatchItem } from '../../shared/types'
 import { BadRequestError, NotFoundError } from '../errors'
+import { serialize } from '../lib/serialize'
 import { watchDir, type UserName } from './paths'
 
 /** 一人が持てる見張りの数。見回りの回数と、相手のサイトへの負担を抑える。 */
@@ -72,20 +73,6 @@ function record(raw: unknown): Record<string, unknown> {
 
 function str(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
-}
-
-/** 書き込みの列。同じファイルへの読んで直して書くを一つずつ通す。サーバーは一つのプロセスなのでメモリーで足りる。 */
-const queues = new Map<string, Promise<unknown>>()
-
-async function serialize<T>(key: string, run: () => Promise<T>): Promise<T> {
-  const previous = queues.get(key) ?? Promise.resolve()
-  const result = previous.catch(() => {}).then(run)
-  queues.set(key, result)
-  try {
-    return await result
-  } finally {
-    if (queues.get(key) === result) queues.delete(key)
-  }
 }
 
 // --- 見張りの一覧 ---

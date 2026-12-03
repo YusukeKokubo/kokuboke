@@ -1,5 +1,6 @@
 import type { Message } from '../../shared/types'
 import { renderHistory } from '../agent/prompt'
+import { listPlans } from '../store/goal'
 import { readAll } from '../store/log'
 import type { UserName } from '../store/paths'
 import { listTags } from '../store/tag'
@@ -38,8 +39,11 @@ export async function cluesOf(user: UserName, now: Date): Promise<Clues> {
     .map((topic) => topic.name)
 
   // 見出しだけでは何が気になっているのか分からず、話題が外れやすかった。終わりのやり取りも渡す。
+  // 目標とアイデアの会話は外す。AI が進めるたびに新しくなり、AI の書いた教材や表で枠が埋まる（見出しは残す）。
+  const planned = new Set((await listPlans(user)).map((row) => row.topic.slug))
   const recent: RecentConversation[] = []
   const picked = topics
+    .filter((topic) => !planned.has(topic.slug))
     .filter((topic) => topic.lastMessageAt && new Date(topic.lastMessageAt).getTime() >= since)
     .slice(0, RECENT_CONVERSATIONS)
   for (const topic of picked) {
