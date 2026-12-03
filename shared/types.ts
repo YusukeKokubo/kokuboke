@@ -406,3 +406,78 @@ export interface WatchDetail {
   watch: WatchView
   items: WatchItem[]
 }
+
+// --- 目標とアイデア ---
+
+/** 目標を進める間隔（日）。 */
+export const GOAL_EVERY_DAYS = [1, 2, 3, 7] as const
+export type GoalEveryDays = (typeof GOAL_EVERY_DAYS)[number]
+
+/** 進める時の範囲。夜（22〜7 時）は通知を鳴らさないので選べない。 */
+export const GOAL_HOUR_FROM = 7
+export const GOAL_HOUR_TO = 21
+
+export type GoalStepState = 'todo' | 'doing' | 'done' | 'dropped'
+
+export interface GoalStep {
+  id: string
+  text: string
+  state: GoalStepState
+}
+
+/** AI が本人に決めてほしいこと。返事が来るまで、その目標は先へ進めない。 */
+export interface GoalAsk {
+  text: string
+  /** 押すだけで答えられる候補。画面は自由に書く欄も出す。 */
+  choices: string[]
+}
+
+/**
+ * 目標。会話（トピック）のフォルダの goal.json に置く。
+ * AI が進めた中身は会話の発言として積み、ここには計画と予定だけを持つ。
+ */
+export interface GoalPlan {
+  kind: 'goal'
+  /** 達成した姿。計画を作るまでは空。 */
+  outcome: string
+  steps: GoalStep[]
+  everyDays: GoalEveryDays
+  /** 進める時（GOAL_HOUR_FROM〜GOAL_HOUR_TO）。 */
+  hour: number
+  paused: boolean
+  /** 最後に進めた（計画を作った）時刻。次に進める日はここから数える。計画を作るまでは null。 */
+  lastRunAt: string | null
+  ask: GoalAsk | null
+  /** AI が最後に直す前の手順。「戻す」で戻す。戻したら null。 */
+  previousSteps: GoalStep[] | null
+}
+
+/** アイデア。放り込んだらすぐ一度広げ、触られないままひと月たったら一度だけ聞く。 */
+export interface IdeaPlan {
+  kind: 'idea'
+  expandedAt: string | null
+  nudgedAt: string | null
+}
+
+export type Plan = GoalPlan | IdeaPlan
+
+/** 裏で走っている仕事。 */
+export type GoalWork = 'drafting' | 'running' | 'expanding'
+
+export interface GoalState {
+  plan: Plan | null
+  working: GoalWork | null
+  /** 次に進める時刻。止めているとき、返事待ち、アイデアは null。 */
+  nextAt: string | null
+}
+
+/** 目標の一覧の一行。 */
+export interface GoalView extends GoalState {
+  plan: Plan
+  topic: Topic
+}
+
+export interface GoalOverview {
+  goals: GoalView[]
+  hasDevice: boolean
+}

@@ -11,6 +11,8 @@ import { isDocument, saveFile } from '../store/file'
 import { saveImage, withImageUrls } from '../store/image'
 import { assertUser, topicDir } from '../store/paths'
 import { readTagTexts } from '../store/tag'
+import { changePlan, readPlan } from '../store/goal'
+import { renderGoal } from '../goal/prompt'
 import { readTopic, shouldAutoName, shouldAutoTag, topicExists } from '../store/topic'
 import { notifyReply } from '../push/notify'
 import { requireTopic, topicPaths } from './space'
@@ -72,6 +74,12 @@ messages.on('POST', topicPaths('/messages'), async (c) => {
 
     await appendMessage(user, id, userMessage)
 
+    // 目標の会話では計画も渡す。AI の問いに返事が来たら、返事待ちを外して次から進める。
+    const plan = space.goals ? await readPlan(user, id) : null
+    if (plan?.kind === 'goal' && plan.ask) {
+      await changePlan(user, slug, (current) => (current?.kind === 'goal' ? { ...current, ask: null } : null))
+    }
+
     const meta = await readTopic(user, id)
     const history = await readRecent(user, id)
 
@@ -85,6 +93,7 @@ messages.on('POST', topicPaths('/messages'), async (c) => {
       author,
       imagePaths: savedImages.map((s) => s.absPath),
       filePaths: savedFiles.map((s) => s.absPath),
+      goal: plan?.kind === 'goal' ? renderGoal(plan, { ids: false }) : undefined,
     })
   } catch (error) {
     release()

@@ -10,12 +10,14 @@ import { limiter } from './agent/queue'
 import { captureLogs } from './diagnostic/log'
 import { startNewsScheduler } from './news/scheduler'
 import { startWatchScheduler } from './watch/scheduler'
+import { startGoalScheduler } from './goal/scheduler'
 import { loadServiceAccount } from './push/fcm'
 import { admin } from './routes/admin'
 import { devices } from './routes/devices'
 import { diagnostic } from './routes/diagnostic'
 import { news } from './routes/news'
 import { watch } from './routes/watch'
+import { goals } from './routes/goals'
 import { docs } from './routes/docs'
 import { media } from './routes/media'
 import { messages } from './routes/messages'
@@ -68,6 +70,7 @@ app.route('/', tags)
 app.route('/', docs)
 app.route('/', news)
 app.route('/', watch)
+app.route('/', goals)
 app.route('/', media)
 
 app.onError((error, c) => {
@@ -113,4 +116,5 @@ serve({ fetch: app.fetch, port: config.port, hostname: '0.0.0.0' }, (info) => {
   console.log(`  light    : ${config.claudeLightModel}`)
   startNewsScheduler()
   startWatchScheduler()
+  startGoalScheduler()
 })

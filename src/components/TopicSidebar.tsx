@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ChevronDown, ChevronsDown, ChevronsUpDown, FileText, House, MessageSquarePlus, MoreHorizontal, Newspaper, Radar, Tags, Trash2, UserRound } from 'lucide-react'
+import { ChevronDown, ChevronsDown, ChevronsUpDown, FileText, House, MessageSquarePlus, MoreHorizontal, Newspaper, Radar, Tags, Target, Trash2, UserRound } from 'lucide-react'
 import type { Tag, Topic } from '../../shared/types'
 import { topicLabel } from '@/lib/format'
 import { familySpace, personalSpace, useSpace, type Space } from '@/lib/space'
@@ -361,6 +361,18 @@ function SpaceSection({
               タグ
             </SidebarMenuButton>
           </SidebarMenuItem>
+          {space.goals && (
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                isActive={atPath(pathname, space.goals)}
+                render={<Link to={space.goals} />}
+                onClick={() => setOpenMobile(false)}
+              >
+                <Target />
+                目標とアイデア
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
           {space.news && (
             <SidebarMenuItem>
               <SidebarMenuButton

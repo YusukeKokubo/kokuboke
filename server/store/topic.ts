@@ -172,7 +172,7 @@ export async function topicExists(user: UserName, id: TopicName): Promise<boolea
   }
 }
 
-async function listFolders(user: UserName): Promise<TopicName[]> {
+export async function listFolders(user: UserName): Promise<TopicName[]> {
   let names: string[]
   try {
     names = await fs.readdir(topicsDir(user))

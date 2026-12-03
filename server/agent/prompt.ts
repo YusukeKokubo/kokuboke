@@ -78,6 +78,8 @@ export function chatPrompt(input: {
   author?: string
   imagePaths: string[]
   filePaths?: string[]
+  /** 目標の会話なら、その計画（goal/prompt.ts の renderGoal）。 */
+  goal?: string
 }): string {
   const parts: string[] = []
 
@@ -88,6 +90,12 @@ export function chatPrompt(input: {
     if (!tag.text.trim()) continue
     parts.push(
       `<tag name="${tag.name}">\nこのタグの話をするときの指示。AGENTS.md と同じように守る。\n\n${tag.text.trim()}\n</tag>`,
+    )
+  }
+
+  if (input.goal) {
+    parts.push(
+      `<goal>\nこの会話は、本人が預けた目標の会話です。あなたは間隔を空けて裏で一歩ずつ進め、その中身をこの会話に積んでいます。\n計画は画面の上に出ていて、本人が手で直せます。\n\n${input.goal}\n</goal>`,
     )
   }
 

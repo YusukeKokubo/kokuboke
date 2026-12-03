@@ -13,6 +13,7 @@ import { useTopics } from '@/components/TopicSidebar'
 import { SpaceHeaderSlot } from '@/components/SpaceHeader'
 import { MessageBubble } from '@/components/MessageBubble'
 import { ModelPicker } from '@/components/ModelPicker'
+import { GoalPanel } from '@/components/GoalPanel'
 import { TagPicker } from '@/components/TagPicker'
 import { Input } from '@/components/ui/input'
 import {
@@ -342,6 +343,16 @@ export default function ChatPage() {
               disabled={status !== 'idle'}
               onChange={(tags) => void saveTags(tags)}
               onRetag={() => void putTags()}
+            />
+          )}
+
+          {meta && (
+            <GoalPanel
+              topic={id}
+              messageCount={messages.length}
+              busy={status !== 'idle'}
+              onAnswer={(text) => void handleSend({ text, images: [], files: [] })}
+              onWorked={() => void reload()}
             />
           )}
         </div>

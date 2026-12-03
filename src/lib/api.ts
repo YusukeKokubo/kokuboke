@@ -26,6 +26,10 @@ import type {
   UpdateResult,
   UpdateStatus,
   Watch,
+  GoalOverview,
+  GoalPlan,
+  GoalState,
+  Plan,
   WatchDetail,
   WatchOverview,
   WatchView,
@@ -267,6 +271,27 @@ export function spaceApi(base: string, author?: string) {
 
     /** 裏で見に行くページを探し直す。 */
     refindWatch: (id: string) => json.send<{ working: boolean }>('POST', `${base}/watch/${path(id)}/find`),
+
+    getGoals: () => json.get<GoalOverview>(`${base}/goals`),
+
+    /** 目標かアイデアを預ける。会話を作って、その id を返す。計画づくりは裏で回る。 */
+    createGoal: (text: string, kind: Plan['kind']) =>
+      json.send<{ topic: string }>('POST', `${base}/goals`, { text, kind }).then((doc) => doc.topic),
+
+    /** 会話の頭に出す計画。計画の無い会話は plan が null。 */
+    getGoal: (topic: string) => json.get<GoalState>(`${base}/topics/${path(topic)}/goal`),
+
+    saveGoal: (topic: string, patch: Partial<Pick<GoalPlan, 'outcome' | 'steps' | 'everyDays' | 'hour' | 'paused'>>) =>
+      json.send<GoalState>('PUT', `${base}/topics/${path(topic)}/goal`, patch),
+
+    /** 今すぐ進める（計画が無ければ立てる、アイデアなら広げる）。終わったかは getGoal の working で見る。 */
+    runGoal: (topic: string) => json.send<GoalState>('POST', `${base}/topics/${path(topic)}/goal/run`),
+
+    /** AI が最後に直す前の手順に戻す。 */
+    revertGoal: (topic: string) => json.send<GoalState>('POST', `${base}/topics/${path(topic)}/goal/revert`),
+
+    /** アイデアを目標にする。計画づくりは裏で回る。 */
+    promoteIdea: (topic: string) => json.send<GoalState>('POST', `${base}/topics/${path(topic)}/goal/promote`),
 
     getOrganize: () => json.get<Organize>(`${base}/organize`).then(only('organize')),
 

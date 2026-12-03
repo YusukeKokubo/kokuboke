@@ -28,7 +28,7 @@ cursor-agent は外した（経緯と、戻すときの落とし穴は `docs/202
   Access はサービストークンで通り、鍵は `.env.prod`（`.env` に書くと dev から起こす CLI に渡る）。
   本番の画面を目で見るのは hanectl（WebKit）。普段使いのブラウザを触るので、使う前に一声かける
 - `mise exec -- npm run typecheck` / `... npm run lint` / `... npm test` / `... npm run build`
-- テストは `server/store/` と `server/agent/`、`server/lib/`、`server/news/`。`node --test` を tsx 経由で走らせる。
+- テストは `server/store/` と `server/agent/`、`server/lib/`、`server/goal/`、`server/news/`。`node --test` を tsx 経由で走らせる。
   それ以外の確認は typecheck と build、あとは実際に動かして見る
 - テストは環境変数を差し込んでから `await import` する。`config` は読み込んだ時点で
   環境変数を見るため。`process.loadEnvFile` は既にある値を上書きしないので `.env` には負けない
@@ -51,6 +51,10 @@ cursor-agent は外した（経緯と、戻すときの落とし穴は `docs/202
 - `server/diagnostic/` — サーバーが自分のログと CLI の時間を残す部分と、診断の AI への指示。
   console を包んで `DATA_DIR/.logs` に書く。コンテナからは `docker logs` が読めないため。
   診断の AI が読むソースは、イメージでは Dockerfile が `/app/source` に写す（`SOURCE_DIR`）
+- `server/goal/` — 目標とアイデア（Meta の Muse の Goals と Ideas にあたる）。計画は会話のフォルダの
+  `goal.json`、進めた中身は会話の発言。見回り（`scheduler.ts`）が間隔の来た目標を一回分ずつ進めて push する。
+  「いまなにしとる」（日記）はこれに置き換えて消した。考えた筋は `docs/202612-goals.md`
+- `server/lib/` — 裏方の仕事が共有する部品。4 時区切りの日付（`day.ts`）と、本人の手がかり（`clues.ts`）
 - `server/news/` — 朝のニュースのまとめ。RSS で候補を集め（`rss.ts`）、CLI に番号で選ばせて
   棚を作り、日曜に反応から関心の帳面を直す。手元の dev では
   `SCHEDULER=1` を立てないと見回らない（本番の写しには家族の端末も入っとるため）。

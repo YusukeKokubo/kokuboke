@@ -51,6 +51,7 @@ CLI は **Claude Code** で、会話ごとに使うモデルを選べる。
     └── topics/
         └── 26-08-15-夕食の相談/
             ├── topic.json     id（uuid）・見出し・エンジン・タグ
+            ├── goal.json      目標かアイデアの会話だけ。計画（手順・間隔・時刻・返事待ちの問い）
             ├── logs/          YYYYMMDD.md（閲覧用） / YYYYMMDD.jsonl（読み戻し用）
             ├── images/        YYYYMMDD_HHMMSS.jpg
             └── files/         YYYYMMDD_HHMMSS_xxxx_名前.pdf（テキスト・PDF）
@@ -103,6 +104,25 @@ Claude Code は作業ディレクトリかその上に `CLAUDE.md` が一つで�
 
 タグ名の文字規則は、以前のトピック名と同じ。パスの区切りになる文字と、
 SMB で扱えない文字（`: * ? " < > |`）だけを弾く。
+
+## 目標とアイデア
+
+目標を言葉で預けると、AI が手順を立てて、間隔（1・2・3・7 日）ごとの決まった時刻に一回分ずつ進め、
+進めた中身を会話に積んで push で知らせる。目標は会話に `goal.json` を一枚付けたもので、
+本人はそのまま返事できる。個人だけで、共有スペースの経路は 404 を返す。
+
+- 預けると、CLI（WebSearch / WebFetch あり）が見出し、達成した姿、手順、間隔、時刻を決める
+- 一回分は「取りかかり中」の手順を、通知から開いて 5 分で読める量だけ進める。
+  手順の直しは待たずに入れ、何を直したかを本文の末尾に書く。会話の頭の「AI の直しを戻す」で一つ前に戻せる
+- 本人に決めてもらわないと進めないときだけ、候補付きで問う。返事（どんな発言でもよい）が来るまでその目標は進めない
+- 普段の会話でも、目標の会話なら計画をプロンプトに渡す
+
+アイデアは思いつきを放り込む会話。放り込むとすぐ CLI が一度だけ調べて広げ、問いを一つ添える。
+触られないままひと月たったら一度だけ「どうする？」と聞く（CLI は起こさない）。
+「目標にする」を押すと、同じ会話のまま計画づくりから始まる。
+
+見回りは一分ごと。夜（22〜7 時）は進めない。見回りの旗は `SCHEDULER`。
+手元で確かめるだけなら、会話の頭の「今すぐ進める」で走らせられる。考えた筋は `docs/202612-goals.md`。
 
 ## ニュース
 
@@ -472,6 +492,11 @@ Firebase のプロジェクトを家庭用に一つ作り、次を揃える。
 | GET / PUT / DELETE | `/api/users/:user/watch/:id` | 一件と、最後に拾い出したもの / 直す（頼みごとを変えたらページを探し直す） / 消す |
 | POST | `/api/users/:user/watch/:id/check` | 裏で今すぐ見る（202）。ページが未定なら先に探す。終わりは GET の `working` で見る |
 | POST | `/api/users/:user/watch/:id/find` | 裏で見に行くページを探し直す（202）。覚えは消える |
+| GET / POST | `/api/users/:user/goals` | 目標とアイデアの一覧 / 預ける（`text`、`kind` は `goal` か `idea`）。会話を作って `{ topic }` を返す。共有スペースは 404 |
+| GET / PUT | `/api/users/:user/topics/:topic/goal` | 会話の計画（無ければ `plan: null`） / 本人が直す（`outcome`・`steps`・`everyDays`・`hour`・`paused`） |
+| POST | `/api/users/:user/topics/:topic/goal/run` | 裏で今すぐ進める（202）。計画が無ければ立て、アイデアなら広げる |
+| POST | `/api/users/:user/topics/:topic/goal/revert` | AI が最後に直す前の手順に戻す |
+| POST | `/api/users/:user/topics/:topic/goal/promote` | アイデアを目標にする（202） |
 | GET | `/media/:user/:id/:file` | 保存済み画像・添付ファイル |
 | GET | `/api/family/activity` | 共有スペースの直近の一行（個人の一覧に出す入口） |
 | GET | `/api/diagnostic/logs` | サーバーのログ。管理画面と同じ鍵が要る |
