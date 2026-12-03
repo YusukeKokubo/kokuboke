@@ -1,0 +1,55 @@
+name: bump-claude
+
+# Dockerfile で固定している Claude Code の版を、毎週 npm の stable に寄せる。
+# latest は毎日のように出るので追わない。stable は少し遅れて揉まれたものが来る。
+#
+# NAS へ入るのはここではない。ビルドしたイメージを GHCR に置くまでで、
+# 差し替えは今まで通り管理画面の更新ボタンを押したとき（話の途中で切れないように）。
+
+on:
+  schedule:
+    # 月曜 3:00 JST
+    - cron: '0 18 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dockerfile の版を stable に寄せる
+        id: bump
+        run: |
+          set -euo pipefail
+          current=$(sed -n 's/^ARG CLAUDE_VERSION=//p' Dockerfile)
+          stable=$(npm view @anthropic-ai/claude-code dist-tags.stable)
+          echo "current=${current} stable=${stable}"
+          if ! [[ "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$stable" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "版が読めない" >&2
+            exit 1
+          fi
+          # 上がるときだけ動く。stable が戻されても下げない（下げるのは人が決める）。
+          newest=$(printf '%s\n%s\n' "$current" "$stable" | sort -V | tail -n1)
+          if [ "$newest" = "$current" ]; then
+            echo "据え置き"
+            exit 0
+          fi
+          sed -i "s/^ARG CLAUDE_VERSION=.*/ARG CLAUDE_VERSION=${stable}/" Dockerfile
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898299+github-actions[bot]@users.noreply.github.com'
+          git commit -am "Bump Claude Code to ${stable}"
+          git push
+          echo "bumped=true" >> "$GITHUB_OUTPUT"
+
+      # GITHUB_TOKEN で push しても build.yml の push は起きない（GitHub の決まり）。
+      # workflow_dispatch だけはこのトークンでも起こせるので、それで流す。
+      - name: ビルドを流す
+        if: steps.bump.outputs.bumped == 'true'
+        run: gh workflow run build.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

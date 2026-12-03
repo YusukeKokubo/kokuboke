@@ -35,10 +35,11 @@ RUN apt-get update \
 # buildx の無い機械（手元の colima）でビルドできなくなる。
 #
 # 版を固定するのは、CI が毎回まっさらな環境でビルドするため。最新を取りに行かせると
-# 押すたびに CLI の版が上がり、そのたびにサブスクリプションのログインが切れる。
-# 上げたいときはここを書き換えて、コンテナに入り直してログインし直す。
+# 押すたびに CLI の版が変わり、いま何が入っているかが履歴から読めなくなる。
+# 上げるのは .github/workflows/bump-claude.yml が毎週やる（npm の stable に寄せて
+# コミットし、ビルドを流す）。急ぐときや下げたいときはここを手で書き換える。
 # 人格ファイルは AGENTS.md なので、直接読める 2.1.277 より前には戻せない。
-ARG CLAUDE_VERSION=2.1.278
+ARG CLAUDE_VERSION=2.1.332
 RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_VERSION}" \
   && npm cache clean --force
 
