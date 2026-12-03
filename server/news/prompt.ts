@@ -1,34 +1,6 @@
 import type { NewsInterest, NewsShelf } from '../../shared/types'
-import { renderHistory } from '../agent/prompt'
-import type { RecentConversation } from '../diary/prompt'
+import { renderClues, type Clues } from '../lib/clues'
 import { MAX_CARDS, MIN_CARDS, type Candidate, type InterestStats } from './pick'
-
-/** 本人の手がかり。日記の問いかけと同じものを渡す。 */
-export interface Clues {
-  profile: string
-  tags: { name: string; group: string }[]
-  recentNames: string[]
-  recent: RecentConversation[]
-}
-
-function renderClues(clues: Clues): string[] {
-  const parts: string[] = []
-  if (clues.profile.trim()) parts.push(`<profile>\n${clues.profile.trim()}\n</profile>`)
-  if (clues.tags.length > 0) {
-    const lines = clues.tags.map((tag) => `- ${tag.name}${tag.group ? `（${tag.group}）` : ''}`)
-    parts.push(`<tags>\n${lines.join('\n')}\n</tags>`)
-  }
-  if (clues.recentNames.length > 0) {
-    parts.push(`<recent_topics>\n${clues.recentNames.map((name) => `- ${name}`).join('\n')}\n</recent_topics>`)
-  }
-  if (clues.recent.length > 0) {
-    const blocks = clues.recent.map(
-      (conversation) => `<conversation name="${conversation.name}">\n${renderHistory(conversation.messages)}\n</conversation>`,
-    )
-    parts.push(`<recent_conversations>\n${blocks.join('\n\n')}\n</recent_conversations>`)
-  }
-  return parts
-}
 
 function renderInterests(interests: NewsInterest[], stats?: Map<string, InterestStats>): string {
   return interests

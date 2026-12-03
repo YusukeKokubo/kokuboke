@@ -1,11 +1,9 @@
 import { Hono, type Context } from 'hono'
 import type { NewsBook, NewsOverview } from '../../shared/types'
-import { diaryDateOf } from '../diary/clock'
 import { NotFoundError, BadRequestError } from '../errors'
 import { readJson } from '../lib/body'
 import { isBuilding, revertNewsRevision, startBuild, talkAbout } from '../news/jobs'
 import { listDeviceTokens } from '../store/device'
-import { assertDiaryDate } from '../store/diary'
 import {
   assertInterests,
   assertNewsSettings,
@@ -20,6 +18,7 @@ import {
   writeNewsSettings,
 } from '../store/news'
 import { resolveSpace, spacePaths, type Space } from './space'
+import { assertDay, dayOf } from '../lib/day'
 
 export const news = new Hono()
 
@@ -31,12 +30,12 @@ function newsSpace(c: Context): Space {
 }
 
 function cardParams(c: Context): { date: string; card: string } {
-  return { date: assertDiaryDate(c.req.param('date') ?? ''), card: c.req.param('card') ?? '' }
+  return { date: assertDay(c.req.param('date') ?? ''), card: c.req.param('card') ?? '' }
 }
 
 news.on('GET', spacePaths('/news'), async (c) => {
   const { user } = newsSpace(c)
-  const today = diaryDateOf(new Date())
+  const today = dayOf(new Date())
   const dates = await listShelfDates(user)
   const shelf = (await readShelf(user, today)) ?? (dates[0] ? await readShelf(user, dates[0]) : null)
   return c.json<NewsOverview>({
@@ -51,7 +50,7 @@ news.on('GET', spacePaths('/news'), async (c) => {
 
 news.on('GET', spacePaths('/news/shelves/:date'), async (c) => {
   const { user } = newsSpace(c)
-  const shelf = await readShelf(user, assertDiaryDate(c.req.param('date') ?? ''))
+  const shelf = await readShelf(user, assertDay(c.req.param('date') ?? ''))
   if (!shelf) throw new NotFoundError('その日の棚は無いよ')
   return c.json(shelf)
 })
@@ -59,7 +58,7 @@ news.on('GET', spacePaths('/news/shelves/:date'), async (c) => {
 /** 棚を開いた印。開いていない日のカードは、日曜の直しで外れとして数えない。 */
 news.on('POST', spacePaths('/news/shelves/:date/viewed'), async (c) => {
   const { user } = newsSpace(c)
-  const shelf = await updateShelf(user, assertDiaryDate(c.req.param('date') ?? ''), (current) =>
+  const shelf = await updateShelf(user, assertDay(c.req.param('date') ?? ''), (current) =>
     current && !current.viewedAt ? { ...current, viewedAt: new Date().toISOString() } : null,
   )
   if (!shelf) throw new NotFoundError('その日の棚は無いよ')

@@ -47,10 +47,10 @@ function tick(): void {
   }
 }
 
-/** 日記の見回りと同じ旗で動かす。手元の dev から家族の端末を鳴らさないため。 */
+/** config.scheduler の旗で動かす。手元の dev から家族の端末を鳴らさないため。 */
 export function startWatchScheduler(): void {
-  if (!config.diaryScheduler) {
-    console.log('  watch    : 見回りは止めてある（DIARY_SCHEDULER）')
+  if (!config.scheduler) {
+    console.log('  watch    : 見回りは止めてある（SCHEDULER）')
     return
   }
   console.log('  watch    : 一分ごとに見回る')

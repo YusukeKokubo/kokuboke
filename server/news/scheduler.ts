@@ -1,5 +1,5 @@
 import { config } from '../config'
-import { diaryDateOf, weekdayOf } from '../diary/clock'
+import { dayOf, weekdayOf } from '../lib/day'
 import { listDeviceTokens } from '../store/device'
 import { readInterests, readNewsSettings, readShelf, updateShelf } from '../store/news'
 import { assertUser, type UserName } from '../store/paths'
@@ -37,7 +37,7 @@ export async function tickNews(user: UserName, now = new Date()): Promise<void> 
   // Android のシェルを入れていない人には届かない。棚も作らない。
   if ((await listDeviceTokens(user)).length === 0) return
 
-  const today = diaryDateOf(now)
+  const today = dayOf(now)
   let shelf = await readShelf(user, today)
 
   if (!shelf) {
@@ -80,10 +80,10 @@ function tick(): void {
   }
 }
 
-/** 日記の見回りと同じ旗で動かす。手元の dev から家族の端末を鳴らさないため。 */
+/** config.scheduler の旗で動かす。手元の dev から家族の端末を鳴らさないため。 */
 export function startNewsScheduler(): void {
-  if (!config.diaryScheduler) {
-    console.log('  news     : 見回りは止めてある（DIARY_SCHEDULER）')
+  if (!config.scheduler) {
+    console.log('  news     : 見回りは止めてある（SCHEDULER）')
     return
   }
   console.log('  news     : 一分ごとに見回る')

@@ -10,7 +10,7 @@ import type {
   NewsShelf,
 } from '../../shared/types'
 import { BadRequestError } from '../errors'
-import { isDiaryDate } from './diary'
+import { isDay } from '../lib/day'
 import { newsDir, type UserName } from './paths'
 
 /** 既定は止めておく。棚の画面で本人がオンにする。 */
@@ -154,7 +154,7 @@ export function normalizeInterests(raw: unknown): NewsInterests {
     .filter((item): item is NewsFeed => item !== null)
     .slice(0, MAX_FEEDS)
   const evolvedOn = str(row.evolvedOn)
-  return { interests, feeds, evolvedOn: isDiaryDate(evolvedOn) ? evolvedOn : null }
+  return { interests, feeds, evolvedOn: isDay(evolvedOn) ? evolvedOn : null }
 }
 
 /** 画面から来た帳面。名前の無い関心や URL でない RSS は黙って落とさずに弾く。 */
@@ -208,7 +208,7 @@ function normalizeCard(raw: unknown): NewsCard | null {
 }
 
 export async function readShelf(user: UserName, date: string): Promise<NewsShelf | null> {
-  if (!isDiaryDate(date)) return null
+  if (!isDay(date)) return null
   const row = record(await readJsonFile(shelfFile(user, date)))
   if (str(row.date) !== date) return null
   const delivered = record(row.delivered)
@@ -235,7 +235,7 @@ export async function listShelfDates(user: UserName): Promise<string[]> {
     return names
       .filter((name) => name.endsWith('.json'))
       .map((name) => name.slice(0, -'.json'.length))
-      .filter(isDiaryDate)
+      .filter(isDay)
       .sort((a, b) => b.localeCompare(a))
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []

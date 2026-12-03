@@ -1,11 +1,10 @@
 import fs from 'node:fs/promises'
 import type { Message, NewsCard, NewsInterests, NewsShelf } from '../../shared/types'
-import { localTime } from '../../shared/date'
 import { collectAgent, resolveModel, unfence } from '../agent'
 import { limiter } from '../agent/queue'
-import { diaryDateOf } from '../diary/clock'
-import { recentConversations, recentNames } from '../diary/jobs'
 import { BadRequestError, NotFoundError } from '../errors'
+import { cluesOf, type Clues } from '../lib/clues'
+import { dayOf, nowLabel } from '../lib/day'
 import { notifyUser } from '../push/notify'
 import { appendMessage } from '../store/log'
 import {
@@ -19,9 +18,7 @@ import {
   writeInterests,
 } from '../store/news'
 import { newsDir, type UserName } from '../store/paths'
-import { listTags } from '../store/tag'
 import { createTopic, resolveTopic } from '../store/topic'
-import { readProfile } from '../store/user'
 import {
   applyChanges,
   buildCandidates,
@@ -32,7 +29,7 @@ import {
   seenOf,
   type Batch,
 } from './pick'
-import { evolvePrompt, newsSystemPrompt, pickPrompt, seedPrompt, type Clues } from './prompt'
+import { evolvePrompt, newsSystemPrompt, pickPrompt, seedPrompt } from './prompt'
 import { fetchOgp, restoreTitle } from './ogp'
 import { bingNewsUrl, fetchFeed } from './rss'
 
@@ -53,23 +50,8 @@ const EVOLVE_DAYS = 7
 /** 通知の本文に載せる長さ。 */
 const PUSH_BODY_CHARS = 100
 
-const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土']
-
-function nowLabel(at: Date): string {
-  return `${at.getMonth() + 1}月${at.getDate()}日（${WEEKDAYS[at.getDay()]}）${localTime(at)}`
-}
-
 export function newsPath(user: UserName): string {
   return `/user/${encodeURIComponent(user)}/news`
-}
-
-async function cluesOf(user: UserName, now: Date): Promise<Clues> {
-  return {
-    profile: await readProfile(user),
-    tags: (await listTags(user)).map((tag) => ({ name: tag.name, group: tag.group })),
-    recentNames: await recentNames(user, now),
-    recent: await recentConversations(user, now),
-  }
 }
 
 /**
@@ -185,7 +167,7 @@ async function withOgp(cards: NewsCard[]): Promise<NewsCard[]> {
  * 候補が一件も無い、または AI が一枚も選ばなかったら投げる。空の棚は残さない。
  */
 export async function buildShelf(user: UserName, now = new Date()): Promise<NewsShelf> {
-  const date = diaryDateOf(now)
+  const date = dayOf(now)
   const clues = await cluesOf(user, now)
   const book = await ensureInterests(user, now, clues)
 
@@ -223,7 +205,7 @@ export async function deliverShelf(user: UserName, shelf: NewsShelf): Promise<nu
 
 /** 日曜の直し。開いた棚が一つも無い週は直さない（反応が無いのか、見ていないのか分からない）。 */
 export async function evolveInterests(user: UserName, now = new Date()): Promise<number> {
-  const today = diaryDateOf(now)
+  const today = dayOf(now)
   const book = await readInterests(user)
   const shelves = await recentShelves(user, EVOLVE_DAYS)
   const finish = async (next: NewsInterests) => writeInterests(user, { ...next, evolvedOn: today })

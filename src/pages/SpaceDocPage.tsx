@@ -1,8 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect } from 'react'
 import { useSpace } from '@/lib/space'
 import { useDocumentTitle } from '@/lib/title'
 import { DocPane, type DocSpec } from '@/components/DocsDialog'
-import { ProfileProposalCard } from '@/components/ProfileProposal'
 import { SpaceHeaderSlot } from '@/components/SpaceHeader'
 
 /**
@@ -11,15 +10,9 @@ import { SpaceHeaderSlot } from '@/components/SpaceHeader'
 function SpaceDocPage({
   title,
   spec,
-  version = 0,
-  children,
 }: {
   title: string
   spec: DocSpec
-  /** 外で本文を書き換えたら増やす。読み直させる。 */
-  version?: number
-  /** 本文の上に置くもの。 */
-  children?: ReactNode
 }) {
   const space = useSpace()
   useDocumentTitle(title)
@@ -36,11 +29,10 @@ function SpaceDocPage({
           <p className="text-muted-foreground text-xs">{spec.description}</p>
         </div>
       </SpaceHeaderSlot>
-      {children}
       <DocPane
         spec={spec}
         open
-        source={`${space.docKey()}:${title}:${version}`}
+        source={`${space.docKey()}:${title}`}
         active
         onBusy={() => {}}
         onSaved={() => {}}
@@ -52,12 +44,10 @@ function SpaceDocPage({
 export function ProfilePage() {
   const space = useSpace()
   const owner = space.owner
-  const [version, setVersion] = useState(0)
 
   return (
     <SpaceDocPage
       title={space.profileTitle}
-      version={version}
       spec={{
         label: space.profileTitle,
         description: owner
@@ -67,12 +57,7 @@ export function ProfilePage() {
         load: () => space.api.getProfile(),
         save: (text) => space.api.saveProfile(text),
       }}
-    >
-      <ProfileProposalCard
-        source={`${space.docKey()}:${version}`}
-        onApplied={() => setVersion((value) => value + 1)}
-      />
-    </SpaceDocPage>
+    />
   )
 }
 

@@ -15,19 +15,6 @@ export interface Message {
   at: string
   /** 共有スペースの user 発言だけ。個人スペースでは付けない。 */
   author?: string
-  /** 「いまなにしとる」の問いかけだけ。画面が答えの穴埋めとして出す。 */
-  form?: DiaryForm
-}
-
-/** 穴埋めの一行。見出しと、押すだけで入る候補。 */
-export interface DiaryFormField {
-  /** 答えの行の頭にも付く。「どこで」。 */
-  label: string
-  choices: string[]
-}
-
-export interface DiaryForm {
-  fields: DiaryFormField[]
 }
 
 export type EngineId = 'claude'
@@ -237,62 +224,6 @@ export interface AgentRun {
   exit: string
 }
 
-/** 「いまなにしとる」を聞く設定。人ごと。管理画面が書く。 */
-export interface DiarySettings {
-  enabled: boolean
-  /** 聞き始める時（4〜23）。日記の一日が 4 時に始まるので、それより前は選べない。 */
-  from: number
-  /** 聞き終わる時（5〜24）。この時ちょうどまで。 */
-  to: number
-  /** 一日に聞く回数。 */
-  count: number
-}
-
-/** 管理画面の一人分。端末が無ければオンにしても聞かない。 */
-export interface DiaryAdminEntry {
-  user: string
-  settings: DiarySettings
-  hasDevice: boolean
-  /** 今日聞く予定の時刻（HH:MM）と、聞いたかどうか。 */
-  today: { at: string; state: 'pending' | 'asked' | 'skipped' }[]
-}
-
-/** 日記の一日分。答えは本人の発言をそのまま、記録は AI がまとめたもの。 */
-export interface DiaryEntry {
-  /** YYYY-MM-DD。04:00 から翌 04:00 までを一日とする。 */
-  date: string
-  /** 元の会話の URL の id。 */
-  topic: string
-  answers: { at: string; text: string }[]
-  record: string
-  /** 人が記録を直したか。直した日は作り直しで上書きしない。 */
-  edited: boolean
-}
-
-/** 日記の一覧の一行。答えの無かった日は entry が無い。 */
-export interface DiaryDay {
-  date: string
-  topic: string
-  answers: number
-  /** 一覧に出す答えの一つ目。 */
-  firstAnswer: string | null
-  /** 記録の頭。 */
-  preview: string | null
-}
-
-/** profile.md の直し案の一件。足す・直す・消す。 */
-export type ProfileChange =
-  | { id: string; type: 'add'; text: string; dates: string[] }
-  | { id: string; type: 'replace'; from: string; to: string; dates: string[] }
-  | { id: string; type: 'remove'; text: string; reason: string }
-
-export interface ProfileProposal {
-  at: string
-  changes: ProfileChange[]
-  /** 案を作ったときの profile.md の上限（字）。 */
-  limit: number
-}
-
 // --- 朝のニュースのまとめ ---
 
 /** 朝のまとめの設定。既定は止めてある。 */
@@ -355,7 +286,7 @@ export interface NewsCard {
   talkedTopic?: string
 }
 
-/** 一日分の棚。日付は日記と同じく 04:00 区切り。 */
+/** 一日分の棚。日付は 04:00 区切り（server/lib/day.ts）。 */
 export interface NewsShelf {
   date: string
   builtAt: string

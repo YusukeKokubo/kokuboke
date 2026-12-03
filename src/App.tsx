@@ -12,7 +12,6 @@ import ChatPage from './pages/ChatPage'
 import TagsPage from './pages/TagsPage'
 import { AgentsPage, OrganizePage, ProfilePage } from './pages/SpaceDocPage'
 import AdminPage from './pages/AdminPage'
-import DiaryPage from './pages/DiaryPage'
 import NewsPage from './pages/NewsPage'
 import WatchPage from './pages/WatchPage'
 import DiagnosticPage from './pages/DiagnosticPage'
@@ -60,8 +59,6 @@ export default function App() {
             <Route path="profile.md" element={<ProfilePage />} />
             <Route path="AGENTS.md" element={<AgentsPage />} />
             <Route path="organize.md" element={<OrganizePage />} />
-            <Route path="diary" element={<DiaryPage />} />
-            <Route path="diary/:date" element={<DiaryPage />} />
             <Route path="news" element={<NewsPage />} />
             <Route path="news/interests" element={<NewsPage />} />
             <Route path="watch" element={<WatchPage />} />
@@ -76,8 +73,6 @@ export default function App() {
             <Route path="profile.md" element={<ProfilePage />} />
             <Route path="AGENTS.md" element={<AgentsPage />} />
             <Route path="organize.md" element={<OrganizePage />} />
-            <Route path="diary" element={<DiaryPage />} />
-            <Route path="diary/:date" element={<DiaryPage />} />
             <Route path="news" element={<NewsPage />} />
             <Route path="news/interests" element={<NewsPage />} />
             <Route path="watch" element={<WatchPage />} />
