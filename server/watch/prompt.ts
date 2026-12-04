@@ -1,4 +1,4 @@
-import type { Watch } from '../../shared/types'
+import type { WatchItem, WatchPlan } from '../../shared/types'
 import type { KnownItem } from '../store/watch'
 import type { PageText } from './page'
 
@@ -14,11 +14,11 @@ export function watchSystemPrompt(user: string): string {
 }
 
 /** 見に行くページを決める。この仕事だけ Web を使わせる。 */
-export function findPrompt(watch: Watch, now: string): string {
+export function findPrompt(request: string, now: string): string {
   return `本人から、次のことを見張ってほしいと頼まれました。
 
 <request>
-${watch.request}
+${request}
 </request>
 
 いま: ${now}
@@ -54,19 +54,19 @@ function renderKnown(known: Record<string, KnownItem>): string {
 }
 
 export interface JudgeInput {
-  watch: Watch
+  request: string
   now: string
   page: PageText
   known: Record<string, KnownItem>
 }
 
 /** 取ってきたページを読ませて、拾い出しと知らせる判定を一度にさせる。材料は全部渡すので Web は塞ぐ。 */
-export function judgePrompt({ watch, now, page, known }: JudgeInput): string {
+export function judgePrompt({ request, now, page, known }: JudgeInput): string {
   const first = Object.keys(known).length === 0
   return `本人から、次のことを見張ってほしいと頼まれています。
 
 <request>
-${watch.request}
+${request}
 </request>
 
 いま: ${now}
@@ -101,4 +101,21 @@ ${renderKnown(known)}
 次の形の JSON だけを返してください。
 
 {"items":[{"title":"…","link":"L12","price":15800,"price_label":"…"}],"hits":[{"n":1,"reason":"…"}],"headline":"…"}`
+}
+
+/** 普段の会話のプロンプトに添える、見張りの会話の説明と、最後に見たときに合っていたもの。 */
+export function watchChatBlock(plan: WatchPlan, items: WatchItem[]): string {
+  const rows = items.map(
+    (item) => `- ${item.title}${item.priceLabel ? ` ${item.priceLabel}` : ''}${item.url ? ` ${item.url}` : ''}`,
+  )
+  return `<watch>
+この会話は、本人が頼んだ見張りの会話です。あなたは間隔を空けて裏で同じページを見に行き、
+頼まれたことに新しく合ったものや安くなったものを、この会話に積んで知らせています。
+頼みごとと間隔は画面の上に出ていて、本人が直せます。条件を変えたいと言われたら、上の「直す」で頼みごとを書き換えるよう伝えます。
+
+頼みごと: ${plan.request}
+見に行っとるページ: ${plan.url ?? '（まだ決まっていない）'}
+最後に見たとき（${plan.checkedAt ?? 'まだ見ていない'}）に合っていたもの:
+${rows.length > 0 ? rows.join('\n') : '（無い）'}
+</watch>`
 }

@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { Watch } from '../../shared/types'
 import type { KnownItem } from '../store/watch'
-import { parseFind, parseJudge } from './jobs'
+import { parseFind, parseJudge, renderHits } from './judge'
 import { pageText } from './page'
 
 /** 宿の一覧を縮めたもの。検索のフォーム、写真だけのリンク、同じ飛び先への二度目のリンクを含む。 */
@@ -37,18 +36,8 @@ describe('ページの本文', () => {
 })
 
 describe('AI の返事', () => {
-  const watch: Watch = {
-    id: 'w1',
-    name: '熱海',
-    request: '安い宿',
-    url: 'https://www.jalan.net/220000/LRG_221100/',
-    urlNote: '',
-    everyHours: 12,
-    enabled: true,
-    createdAt: '',
-  }
-  const page = pageText(LIST, watch.url!)
-  const now = new Date('2026-11-29T09:00:00+09:00')
+  const url = 'https://www.jalan.net/220000/LRG_221100/'
+  const page = pageText(LIST, url)
   const known: Record<string, KnownItem> = {
     'https://www.jalan.net/yad382737/': { title: '湯の宿 平鶴', price: 33999, seenAt: '2026-11-28T00:00:00Z' },
     'title:別の宿': { title: '別の宿', price: 30000, seenAt: '2026-11-28T00:00:00Z' },
@@ -64,8 +53,8 @@ describe('AI の返事', () => {
       hits: [],
       headline: '',
     })
-    const { items, hit } = parseJudge(raw, page, known, watch, now)
-    assert.equal(hit, null)
+    const { items, hits } = parseJudge(raw, page, known)
+    assert.equal(hits.length, 0)
     assert.deepEqual(
       items.map((item) => [item.key, item.price]),
       [
@@ -92,19 +81,25 @@ describe('AI の返事', () => {
       ],
       headline: '別の宿が 25,000円に',
     })
-    const { hit } = parseJudge(raw, page, known, watch, now)
-    assert.equal(hit!.headline, '別の宿が 25,000円に')
+    const judged = parseJudge(raw, page, known)
+    assert.equal(judged.headline, '別の宿が 25,000円に')
     assert.deepEqual(
-      hit!.items.map((item) => [item.title, item.previousPrice, item.reason]),
+      judged.hits.map((item) => [item.title, item.previousPrice, item.reason]),
       [
         ['熱海後楽園ホテル', null, '新しく出た'],
         ['別 の宿', 30000, '5,000円下がった'],
       ],
     )
+
+    // 会話に積む形。リンクのあるものはリンクにし、値下がりは前の値段を添える。
+    const text = renderHits(judged, url)
+    assert.match(text, /^\*\*別の宿が 25,000円に\*\*/)
+    assert.match(text, /- \[熱海後楽園ホテル\]\(https:\/\/www\.jalan\.net\/yad317924\/\?stayYear=2026&stayMonth=12\)/)
+    assert.match(text, /- 別 の宿 （前は 30,000円）\n {2}5,000円下がった/)
   })
 
   it('読めない返事は投げる（覚えを進めないため）', () => {
-    assert.throws(() => parseJudge('読めない', page, known, watch, now))
+    assert.throws(() => parseJudge('読めない', page, known))
   })
 
   it('探した候補は http(s) だけを 3 つまで、重なりを落として取る', () => {

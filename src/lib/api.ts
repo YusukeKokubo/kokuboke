@@ -25,16 +25,9 @@ import type {
   Topic,
   UpdateResult,
   UpdateStatus,
-  Watch,
-  WatchDetail,
-  WatchOverview,
-  WatchView,
 } from '../../shared/types'
-import type { GoalOverview, GoalPatch, GoalState, Plan } from '../../shared/types'
+import type { GoalOverview, GoalPatch, GoalState, Plan, WatchPatch } from '../../shared/types'
 import type { ConsultTurn } from '../../shared/tag-consult'
-
-/** 見張りを足す・直すときに送る分。見に行くページは AI が探すので送らない。 */
-export type WatchInput = Pick<Watch, 'name' | 'request' | 'everyHours' | 'enabled'>
 
 async function unwrap<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error(await errorMessage(res))
@@ -255,37 +248,24 @@ export function spaceApi(base: string, author?: string) {
 
     revertNewsRevision: (id: string) => json.send<NewsBook>('POST', `${base}/news/revisions/${path(id)}/revert`),
 
-    getWatches: () => json.get<WatchOverview>(`${base}/watch`),
-
-    getWatch: (id: string) => json.get<WatchDetail>(`${base}/watch/${path(id)}`),
-
-    /** 足すとすぐ、見に行くページを探して一回見る。終わったかは getWatches の working で見る。 */
-    addWatch: (input: WatchInput) => json.send<WatchView>('POST', `${base}/watch`, input),
-
-    saveWatch: (id: string, input: WatchInput) => json.send<WatchView>('PUT', `${base}/watch/${path(id)}`, input),
-
-    deleteWatch: (id: string) => json.send<void>('DELETE', `${base}/watch/${path(id)}`),
-
-    /** 裏で今すぐ見る。 */
-    checkWatch: (id: string) => json.send<{ working: boolean }>('POST', `${base}/watch/${path(id)}/check`),
-
-    /** 裏で見に行くページを探し直す。 */
-    refindWatch: (id: string) => json.send<{ working: boolean }>('POST', `${base}/watch/${path(id)}/find`),
-
     getGoals: () => json.get<GoalOverview>(`${base}/goals`),
 
-    /** 目標かアイデアを預ける。会話を作って、その id を返す。計画づくりは裏で回る。 */
+    /** 目標かアイデアか見張りを預ける。会話を作って、その id を返す。計画づくりやページ探しは裏で回る。 */
     createGoal: (text: string, kind: Plan['kind']) =>
       json.send<{ topic: string }>('POST', `${base}/goals`, { text, kind }).then((doc) => doc.topic),
 
     /** 会話の頭に出す計画。計画の無い会話は plan が null。 */
     getGoal: (topic: string) => json.get<GoalState>(`${base}/topics/${path(topic)}/goal`),
 
-    saveGoal: (topic: string, patch: GoalPatch) =>
+    /** 見張りの頼みごとを変えると、見に行くページを裏で探し直す。 */
+    saveGoal: (topic: string, patch: GoalPatch | WatchPatch) =>
       json.send<GoalState>('PUT', `${base}/topics/${path(topic)}/goal`, patch),
 
-    /** 今すぐ進める（計画が無ければ立てる、アイデアなら広げる）。終わったかは getGoal の working で見る。 */
+    /** 今すぐ進める（計画が無ければ立てる、アイデアなら広げる、見張りなら見に行く）。終わったかは getGoal の working で見る。 */
     runGoal: (topic: string) => json.send<GoalState>('POST', `${base}/topics/${path(topic)}/goal/run`),
+
+    /** 見張りの見に行くページを探し直す。終わったかは getGoal の working で見る。 */
+    findWatch: (topic: string) => json.send<GoalState>('POST', `${base}/topics/${path(topic)}/goal/find`),
 
     /** AI が最後に直す前の手順に戻す。 */
     revertGoal: (topic: string) => json.send<GoalState>('POST', `${base}/topics/${path(topic)}/goal/revert`),

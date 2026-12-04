@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Lightbulb, Loader2, Target } from 'lucide-react'
+import { Eye, Lightbulb, Loader2, Target } from 'lucide-react'
 import type { GoalOverview, GoalView, Plan } from '../../shared/types'
 import { goalStatus } from '@/lib/goal'
 import { topicLabel } from '@/lib/format'
@@ -14,8 +14,9 @@ import { Textarea } from '@/components/ui/textarea'
 const POLL_MS = 5000
 
 /**
- * 目標とアイデアの一覧。目標を預けると AI が手順を立て、間隔ごとに一回分ずつ進めて知らせる。
- * アイデアは放り込むとすぐ一度だけ広げる。どれも会話なので、開けばそのまま返事できる。
+ * 目標とアイデアと見張りの一覧。目標を預けると AI が手順を立て、間隔ごとに一回分ずつ進めて知らせる。
+ * アイデアは放り込むとすぐ一度だけ広げる。見張りは見に行くページを決めて、合う変化が出たら知らせる。
+ * どれも会話なので、開けばそのまま返事できる。
  */
 export default function GoalsPage() {
   const space = useSpace()
@@ -74,6 +75,7 @@ function GoalList() {
 
   const goals = overview?.goals.filter((row) => row.plan.kind === 'goal') ?? []
   const ideas = overview?.goals.filter((row) => row.plan.kind === 'idea') ?? []
+  const watches = overview?.goals.filter((row) => row.plan.kind === 'watch') ?? []
 
   return (
     <>
@@ -88,11 +90,15 @@ function GoalList() {
         <Textarea
           value={text}
           onChange={(event) => setText(event.target.value)}
-          placeholder={'例: 春までに AWS の資格を取りたい\n例: 子どもと週末に作れる工作のネタを集めたい'}
+          placeholder={'例: 春までに AWS の資格を取りたい\n例: 子どもと週末に作れる工作のネタを集めたい\n例: 12 月の熱海で一人 2 万円以下の宿が出たら教えて'}
           rows={3}
           disabled={sending !== null}
         />
         <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="outline" size="sm" disabled={!text.trim() || sending !== null} onClick={() => void create('watch')}>
+            {sending === 'watch' ? <Loader2 className="animate-spin" /> : <Eye />}
+            見張ってもらう
+          </Button>
           <Button variant="outline" size="sm" disabled={!text.trim() || sending !== null} onClick={() => void create('idea')}>
             {sending === 'idea' ? <Loader2 className="animate-spin" /> : <Lightbulb />}
             アイデアとして置いとく
@@ -116,6 +122,7 @@ function GoalList() {
       {overview && (
         <>
           <GoalSection title="目標" rows={goals} empty="まだ目標が無いよ。上に書いて「目標として預ける」を押してみて。" />
+          <GoalSection title="見張り" rows={watches} empty="見張ってほしいことを書いとくと、AI が見に行くページを決めて、合うものが出たら知らせるよ。" />
           <GoalSection title="アイデア" rows={ideas} empty="思いつきを放り込んどくと、AI が一度調べて広げるよ。" />
         </>
       )}
@@ -139,6 +146,7 @@ function GoalSection({ title, rows, empty }: { title: string; rows: GoalView[]; 
           {row.plan.kind === 'goal' && row.plan.outcome && (
             <span className="text-muted-foreground line-clamp-2 text-xs">{row.plan.outcome}</span>
           )}
+          {row.plan.kind === 'watch' && <span className="text-muted-foreground line-clamp-2 text-xs">{row.plan.request}</span>}
           <span className="text-muted-foreground flex items-center gap-1 text-[11px]">
             {row.working && <Loader2 className="size-3 animate-spin" />}
             {goalStatus(row)}

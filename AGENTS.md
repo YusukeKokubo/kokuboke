@@ -52,7 +52,7 @@ cursor-agent は外した（経緯と、戻すときの落とし穴は `docs/202
 - `server/diagnostic/` — サーバーが自分のログと CLI の時間を残す部分と、診断の AI への指示。
   console を包んで `DATA_DIR/.logs` に書く。コンテナからは `docker logs` が読めないため。
   診断の AI が読むソースは、イメージでは Dockerfile が `/app/source` に写す（`SOURCE_DIR`）
-- `server/goal/` — 目標とアイデア（Meta の Muse の Goals と Ideas にあたる）。計画は会話のフォルダの
+- `server/goal/` — 目標とアイデアと見張り（目標とアイデアは Meta の Muse の Goals と Ideas にあたる）。計画は会話のフォルダの
   `goal.json`、進めた中身は会話の発言。見回り（`scheduler.ts`）が間隔の来た目標を一回分ずつ進めて push する。
   「いまなにしとる」（日記）はこれに置き換えて消した。考えた筋は `docs/202612-goals.md`
 - `server/lib/` — 裏方の仕事が共有する部品。4 時区切りの日付（`day.ts`）と、本人の手がかり（`clues.ts`）
@@ -60,10 +60,12 @@ cursor-agent は外した（経緯と、戻すときの落とし穴は `docs/202
   棚を作り、日曜に反応から関心の帳面を直す。手元の dev では
   `SCHEDULER=1` を立てないと見回らない（本番の写しには家族の端末も入っとるため）。
   考えた筋は `docs/202611-news-digest.md`
-- `server/watch/` — 見張り。言葉の頼みごとから、見に行くページを CLI が Web で探して決め（作ったときだけ）、
-  あとはサーバーが取ってきて CLI に読ませ、覚えに無いもの・安くなったものを push する。
+- `server/watch/` — 見張りの中身。入れ物は目標と同じ会話＋`goal.json`（`kind: 'watch'`）で、一覧・画面・経路・見回りは
+  `server/goal/` の側にある。言葉の頼みごとから、見に行くページを CLI が Web で探して決め（作ったときだけ）、
+  あとはサーバーが取ってきて CLI に読ませ、覚えに無いもの・安くなったものを会話に積んで push する。
+  覚えは会話のフォルダの `watch.json`（`server/store/watch.ts`）。
   特定のサイトに合わせたコードは置かない（本人の希望）。サイトの名前は頼みごとの中とテストの例にだけ出す。
-  見回りはニュースと同じ `SCHEDULER` で動く。考えた筋は `docs/202611-watch.md`
+  考えた筋は `docs/202611-watch.md`
 - `server/routes/` — API。`server/store/` — data 配下の読み書き。パスの検査は `store/paths.ts` に集約
 - 個人のスペースと家族共有スペースは同じハンドラ・同じ画面で応える。違いは
   `server/routes/space.ts` と `src/lib/space.tsx` の記述子に集めてある。

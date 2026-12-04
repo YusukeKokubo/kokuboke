@@ -1,12 +1,12 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { GoalPlan, IdeaPlan, Plan, Topic } from '../../shared/types'
+import type { GoalPlan, IdeaPlan, Plan, Topic, WatchPlan } from '../../shared/types'
 import { normalizePlan } from '../goal/plan'
 import { serialize } from '../lib/serialize'
 import { topicDir, type TopicName, type UserName } from './paths'
 import { listFolders, locate, readTopic } from './topic'
 
-/** 一人が持てる目標とアイデアの数。見回りで CLI を起こす回数を抑える。 */
+/** 一人が持てる目標とアイデアと見張りの数。見回りで CLI を起こす回数と、相手のサイトへの負担を抑える。 */
 export const MAX_GOALS = 20
 
 function planFile(user: UserName, folder: TopicName): string {
@@ -54,6 +54,12 @@ export async function changeGoal(user: UserName, slug: string, change: (plan: Go
 /** アイデアのときだけ直す。 */
 export async function changeIdea(user: UserName, slug: string, change: (plan: IdeaPlan) => Plan | null): Promise<Plan | null> {
   return changePlan(user, slug, (plan) => (plan?.kind === 'idea' ? change(plan) : null))
+}
+
+/** 見張りのときだけ直す。 */
+export async function changeWatch(user: UserName, slug: string, change: (plan: WatchPlan) => WatchPlan | null): Promise<WatchPlan | null> {
+  const next = await changePlan(user, slug, (plan) => (plan?.kind === 'watch' ? change(plan) : null))
+  return next?.kind === 'watch' ? next : null
 }
 
 /** 計画の付いた会話。新しく話した順。 */

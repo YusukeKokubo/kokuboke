@@ -13,7 +13,6 @@ import TagsPage from './pages/TagsPage'
 import { AgentsPage, OrganizePage, ProfilePage } from './pages/SpaceDocPage'
 import AdminPage from './pages/AdminPage'
 import NewsPage from './pages/NewsPage'
-import WatchPage from './pages/WatchPage'
 import GoalsPage from './pages/GoalsPage'
 import DiagnosticPage from './pages/DiagnosticPage'
 import { Button } from '@/components/ui/button'
@@ -62,7 +61,6 @@ export default function App() {
             <Route path="organize.md" element={<OrganizePage />} />
             <Route path="news" element={<NewsPage />} />
             <Route path="news/interests" element={<NewsPage />} />
-            <Route path="watch" element={<WatchPage />} />
             <Route path="goals" element={<GoalsPage />} />
             <Route path=":id" element={<ChatPage />} />
           </Route>
@@ -77,7 +75,6 @@ export default function App() {
             <Route path="organize.md" element={<OrganizePage />} />
             <Route path="news" element={<NewsPage />} />
             <Route path="news/interests" element={<NewsPage />} />
-            <Route path="watch" element={<WatchPage />} />
             <Route path="goals" element={<GoalsPage />} />
             <Route path=":id" element={<ChatPage />} />
           </Route>

@@ -2,10 +2,10 @@ import { Hono, type Context } from 'hono'
 import type { GoalOverview, GoalState, GoalView, Plan } from '../../shared/types'
 import { BadRequestError, NotFoundError } from '../errors'
 import { createGoal, promoteIdea, revertSteps, startNext, workOf } from '../goal/jobs'
-import { applyGoalPatch, nextRunAt } from '../goal/plan'
+import { applyGoalPatch, applyWatchPatch, nextRunAt, nextWatchAt } from '../goal/plan'
 import { readJson } from '../lib/body'
 import { listDeviceTokens } from '../store/device'
-import { changeGoal, listPlans, readPlan } from '../store/goal'
+import { changePlan, listPlans, readPlan } from '../store/goal'
 import type { UserName } from '../store/paths'
 import { requireTopic, resolveSpace, spacePaths, topicPaths, type Space } from './space'
 
@@ -25,7 +25,7 @@ async function requireGoalTopic(c: Context) {
 }
 
 function stateOf(user: UserName, slug: string, plan: Plan | null): GoalState {
-  const next = plan?.kind === 'goal' ? nextRunAt(plan) : null
+  const next = plan?.kind === 'goal' ? nextRunAt(plan) : plan?.kind === 'watch' ? nextWatchAt(plan) : null
   return { plan, working: workOf(user, slug), nextAt: next?.toISOString() ?? null }
 }
 
@@ -35,12 +35,12 @@ goals.on('GET', spacePaths('/goals'), async (c) => {
   return c.json<GoalOverview>({ goals: rows, hasDevice: (await listDeviceTokens(user)).length > 0 })
 })
 
-/** 目標かアイデアを預かる。会話を作って、その id を返す。計画づくりは裏で回す。 */
+/** 目標かアイデアか見張りを預かる。会話を作って、その id を返す。計画づくりやページ探しは裏で回す。 */
 goals.on('POST', spacePaths('/goals'), async (c) => {
   const { user } = assertGoals(resolveSpace(c))
   const body = await readJson<Record<string, unknown>>(c.req.raw)
   const text = typeof body.text === 'string' ? body.text : ''
-  const kind = body.kind === 'idea' ? 'idea' : 'goal'
+  const kind = body.kind === 'idea' || body.kind === 'watch' ? body.kind : 'goal'
   return c.json({ topic: await createGoal(user, { text, kind }) }, 201)
 })
 
@@ -51,21 +51,39 @@ goals.on('GET', topicPaths('/goal'), async (c) => {
   return c.json<GoalState>(stateOf(space.user, slug, await readPlan(space.user, id)))
 })
 
-/** 本人が計画を直す。 */
+/** 本人が計画を直す。見張りの頼みごとを変えたら（ページが外れたら）、見に行くページを探し直す。 */
 goals.on('PUT', topicPaths('/goal'), async (c) => {
   const { user, slug } = await requireGoalTopic(c)
   const body = await readJson<unknown>(c.req.raw)
-  const plan = await changeGoal(user, slug, (current) => applyGoalPatch(current, body, new Date()))
-  if (!plan) throw new BadRequestError('目標ではないよ')
+  const now = new Date()
+  let refind = false
+  const plan = await changePlan(user, slug, (current) => {
+    if (current?.kind === 'goal') return applyGoalPatch(current, body, now)
+    if (current?.kind !== 'watch') return null
+    const next = applyWatchPatch(current, body, now)
+    refind = next.request !== current.request
+    return next
+  })
+  if (!plan || plan.kind === 'idea') throw new BadRequestError('目標でも見張りでもないよ')
+  if (refind) void startNext(user, slug, plan, { refind: true })
   return c.json<GoalState>(stateOf(user, slug, plan))
 })
 
-/** 今すぐ進める。計画がまだ無ければ計画を立て、アイデアなら広げる。画面は working を見て待つ。 */
+/** 今すぐ進める。計画がまだ無ければ計画を立て、アイデアなら広げ、見張りなら見に行く。画面は working を見て待つ。 */
 goals.on('POST', topicPaths('/goal/run'), async (c) => {
   const { user, folder, slug } = await requireGoalTopic(c)
   const plan = await readPlan(user, folder)
   if (!plan) throw new BadRequestError('目標ではないよ')
   void startNext(user, slug, plan)
+  return c.json<GoalState>(stateOf(user, slug, plan), 202)
+})
+
+/** 見張りの見に行くページを探し直す。新しいページが決まったら前の覚えは消える。 */
+goals.on('POST', topicPaths('/goal/find'), async (c) => {
+  const { user, folder, slug } = await requireGoalTopic(c)
+  const plan = await readPlan(user, folder)
+  if (plan?.kind !== 'watch') throw new BadRequestError('見張りではないよ')
+  void startNext(user, slug, plan, { refind: true })
   return c.json<GoalState>(stateOf(user, slug, plan), 202)
 })
 

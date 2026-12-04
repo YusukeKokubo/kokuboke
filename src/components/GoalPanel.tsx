@@ -6,6 +6,8 @@ import {
   CircleCheck,
   CircleDot,
   CircleX,
+  ExternalLink,
+  Eye,
   Lightbulb,
   Loader2,
   Pause,
@@ -13,6 +15,7 @@ import {
   Play,
   Plus,
   RotateCcw,
+  Search,
   Target,
   Trash2,
   Zap,
@@ -21,12 +24,16 @@ import {
   GOAL_EVERY_DAYS,
   GOAL_HOUR_FROM,
   GOAL_HOUR_TO,
+  WATCH_EVERY_HOURS,
   type GoalEveryDays,
   type GoalPatch,
   type GoalPlan,
   type GoalState,
   type GoalStep,
   type GoalStepState,
+  type WatchEveryHours,
+  type WatchPatch,
+  type WatchPlan,
 } from '../../shared/types'
 import { goalStatus } from '@/lib/goal'
 import { useSpace } from '@/lib/space'
@@ -47,8 +54,10 @@ const HOURS = Array.from({ length: GOAL_HOUR_TO - GOAL_HOUR_FROM + 1 }, (_, i) =
 
 const SELECT_CLASS = 'border-input bg-background h-8 rounded-md border px-2 text-xs'
 
+const PLAN_ICON = { goal: Target, idea: Lightbulb, watch: Eye } as const
+
 /**
- * 会話の頭に出す計画。目標なら手順と進め方、アイデアなら「目標にする」。
+ * 会話の頭に出す計画。目標なら手順と進め方、アイデアなら「目標にする」、見張りなら頼みごとと見に行くページ。
  * AI の問いが返事待ちなら、候補を押すだけで答えられるようにする（答えは普通の発言になる）。
  */
 export function GoalPanel({
@@ -111,13 +120,15 @@ export function GoalPanel({
   if (!state || !plan) return null
 
   const ask = plan.kind === 'goal' && !state.working ? plan.ask : null
+  const Icon = PLAN_ICON[plan.kind]
 
   return (
     <section className="bg-card flex max-h-[50vh] flex-col gap-2 overflow-y-auto rounded-xl border px-3 py-2">
       <button type="button" onClick={() => setOpen((value) => !value)} className="flex items-center gap-2 text-left">
-        {plan.kind === 'goal' ? <Target className="size-4 shrink-0" /> : <Lightbulb className="size-4 shrink-0" />}
+        <Icon className="size-4 shrink-0" />
         <span className="min-w-0 flex-1">
           {plan.kind === 'goal' && plan.outcome && <span className="line-clamp-1 text-xs font-medium">{plan.outcome}</span>}
+          {plan.kind === 'watch' && <span className="line-clamp-1 text-xs font-medium">{plan.request}</span>}
           <span className="text-muted-foreground flex items-center gap-1 text-[11px]">
             {state.working && <Loader2 className="size-3 animate-spin" />}
             {plan.kind === 'idea' && !state.working ? 'アイデア・' : ''}
@@ -167,6 +178,28 @@ export function GoalPanel({
 
       {open && plan.kind === 'goal' && editing && (
         <GoalEditor
+          plan={plan}
+          onCancel={() => setEditing(false)}
+          onSave={async (patch) => {
+            await act(() => space.api.saveGoal(topic, patch))
+            setEditing(false)
+          }}
+        />
+      )}
+
+      {open && plan.kind === 'watch' && !editing && (
+        <WatchBody
+          plan={plan}
+          working={state.working !== null}
+          onSave={(patch) => act(() => space.api.saveGoal(topic, patch))}
+          onRun={() => act(() => space.api.runGoal(topic))}
+          onFind={() => act(() => space.api.findWatch(topic))}
+          onEdit={() => setEditing(true)}
+        />
+      )}
+
+      {open && plan.kind === 'watch' && editing && (
+        <WatchEditor
           plan={plan}
           onCancel={() => setEditing(false)}
           onSave={async (patch) => {
@@ -327,6 +360,106 @@ function GoalEditor({
           onClick={async () => {
             setSaving(true)
             await onSave({ outcome, steps: steps.filter((step) => step.text.trim()) })
+            setSaving(false)
+          }}
+        >
+          保存する
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function WatchBody({
+  plan,
+  working,
+  onSave,
+  onRun,
+  onFind,
+  onEdit,
+}: {
+  plan: WatchPlan
+  working: boolean
+  onSave: (patch: WatchPatch) => Promise<void>
+  onRun: () => Promise<void>
+  onFind: () => Promise<void>
+  onEdit: () => void
+}) {
+  return (
+    <div className="flex flex-col gap-2 border-t pt-2">
+      <p className="text-xs leading-relaxed whitespace-pre-wrap">{plan.request}</p>
+      {plan.url && (
+        <a href={plan.url} target="_blank" rel="noreferrer" className="text-primary flex items-start gap-1 text-xs">
+          <ExternalLink className="mt-0.5 size-3 shrink-0" />
+          <span className="break-all">{plan.urlNote || plan.url}</span>
+        </a>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          className={SELECT_CLASS}
+          value={plan.everyHours}
+          onChange={(event) => void onSave({ everyHours: Number(event.target.value) as WatchEveryHours })}
+          aria-label="見に行く間隔"
+        >
+          {WATCH_EVERY_HOURS.map((hours) => (
+            <option key={hours} value={hours}>
+              {hours} 時間ごと
+            </option>
+          ))}
+        </select>
+        <Button variant="ghost" size="sm" onClick={() => void onSave({ paused: !plan.paused })}>
+          {plan.paused ? <Play /> : <Pause />}
+          {plan.paused ? '再開する' : '止める'}
+        </Button>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" disabled={working} onClick={() => void onRun()}>
+          <Zap />
+          今すぐ見る
+        </Button>
+        <Button variant="outline" size="sm" disabled={working} onClick={() => void onFind()}>
+          <Search />
+          ページを探し直す
+        </Button>
+        <Button variant="outline" size="sm" onClick={onEdit}>
+          <Pencil />
+          直す
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function WatchEditor({
+  plan,
+  onCancel,
+  onSave,
+}: {
+  plan: WatchPlan
+  onCancel: () => void
+  onSave: (patch: WatchPatch) => Promise<void>
+}) {
+  const [request, setRequest] = useState(plan.request)
+  const [saving, setSaving] = useState(false)
+
+  return (
+    <div className="flex flex-col gap-2 border-t pt-2">
+      <label className="text-muted-foreground text-[11px]" htmlFor="watch-request">
+        見張ってほしいこと（変えると見に行くページを探し直す）
+      </label>
+      <Textarea id="watch-request" rows={3} maxLength={400} value={request} onChange={(event) => setRequest(event.target.value)} />
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" size="sm" onClick={onCancel}>
+          やめる
+        </Button>
+        <Button
+          size="sm"
+          disabled={saving || !request.trim()}
+          onClick={async () => {
+            setSaving(true)
+            await onSave({ request })
             setSaving(false)
           }}
         >

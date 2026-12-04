@@ -43,8 +43,6 @@ export interface Space {
    * 経路は両方に載せ、共有スペースでは 404 を返す。
    */
   news: boolean
-  /** 見張りがあるか。知らせを push で一人に届ける仕組みなので個人だけ。 */
-  watch: boolean
   /** 目標とアイデアがあるか。進めた知らせを push で一人に届ける仕組みなので個人だけ。 */
   goals: boolean
   /**
@@ -67,7 +65,6 @@ function personalSpace(user: UserName): Space {
     authorOf: () => undefined,
     profile: () => readProfile(user),
     news: true,
-    watch: true,
     goals: true,
     engines: config.antigravityUsers.includes(user) ? ['claude', 'antigravity'] : ['claude'],
   }
@@ -90,7 +87,6 @@ function familySpace(): Space {
     },
     profile: () => readProfile(user),
     news: false,
-    watch: false,
     goals: false,
     engines: ['claude'],
   }

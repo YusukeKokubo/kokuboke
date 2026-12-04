@@ -328,85 +328,6 @@ export interface NewsBook {
   revisions: NewsRevision[]
 }
 
-// --- 見張り（言葉で頼んだことを、決まった間隔で Web に見に行って知らせる） ---
-
-/** 見回りの間隔（時間）。相手のサイトに迷惑をかけないよう、選べるのはこれだけ。 */
-export const WATCH_EVERY_HOURS = [3, 6, 12, 24] as const
-
-/**
- * 見張り一件。本人が書くのは request だけ。見に行くページ（url）は、
- * 作ったときに AI が Web を探して決める。決まるまでは null。
- */
-export interface Watch {
-  id: string
-  name: string
-  /** 何を見張って、何を知らせてほしいか。本人の言葉のまま AI に渡す。 */
-  request: string
-  url: string | null
-  /** AI がそのページを選んだ理由の一文。 */
-  urlNote: string
-  everyHours: number
-  enabled: boolean
-  createdAt: string
-}
-
-/** ページから AI が拾い出した一件。 */
-export interface WatchItem {
-  /** 見回りをまたいで同じものを指す鍵。ページのリンクか、無ければ名前。 */
-  key: string
-  title: string
-  /** ページに実際にあったリンクだけ。無ければ null。 */
-  url: string | null
-  /** 比べるための値段（円）。値段の無いものは null。 */
-  price: number | null
-  /** 値段の書きぶり。「45,320円/人（大人2名）」。 */
-  priceLabel: string
-}
-
-/** 知らせた一件の中の一つ。 */
-export interface WatchHitItem extends WatchItem {
-  /** 前に見たときの値段。初めて見たものは null。 */
-  previousPrice: number | null
-  /** AI が書いた、知らせる理由の一文。 */
-  reason: string
-}
-
-/** 知らせた記録。一回の見回りで一件。 */
-export interface WatchHit {
-  id: string
-  watchId: string
-  watchName: string
-  at: string
-  /** 通知に出した一行。 */
-  headline: string
-  items: WatchHitItem[]
-}
-
-/** いまやっとること。探す（ページを決める）か、見る（ページを読んで比べる）か。 */
-export type WatchWork = 'finding' | 'checking'
-
-/** 画面に出す見張り。設定に、最後に見た様子を足したもの。 */
-export interface WatchView extends Watch {
-  checkedAt: string | null
-  error: string | null
-  /** 最後に拾い出した件数。 */
-  itemCount: number
-  working: WatchWork | null
-}
-
-export interface WatchOverview {
-  watches: WatchView[]
-  /** 新しい順。 */
-  hits: WatchHit[]
-  hasDevice: boolean
-}
-
-/** 一件の見張りの、最後に拾い出したもの。 */
-export interface WatchDetail {
-  watch: WatchView
-  items: WatchItem[]
-}
-
 // --- 目標とアイデア ---
 
 /** 目標を進める間隔（日）。 */
@@ -462,15 +383,56 @@ export interface IdeaPlan {
   nudgedAt: string | null
 }
 
-export type Plan = GoalPlan | IdeaPlan
+/** 見張りを見に行く間隔（時間）。相手のサイトに迷惑をかけないよう、選べるのはこれだけ。 */
+export const WATCH_EVERY_HOURS = [3, 6, 12, 24] as const
+export type WatchEveryHours = (typeof WATCH_EVERY_HOURS)[number]
 
-/** 裏で走っている仕事。 */
-export type GoalWork = 'drafting' | 'running' | 'expanding'
+/**
+ * 見張り。言葉で頼んだことを、決まった間隔で Web に見に行き、合う変化を会話に積んで知らせる。
+ * 見に行くページは作ったときに AI が Web を探して決め、あとはサーバーが同じページを取りに行く。
+ * 前に見たものの覚えは、同じ会話のフォルダの watch.json に分けて持つ（server/store/watch.ts）。
+ */
+export interface WatchPlan {
+  kind: 'watch'
+  /** 何を見張って、何を知らせてほしいか。本人の言葉のまま AI に渡す。 */
+  request: string
+  /** 見に行くページ。AI が決めるまでは null。 */
+  url: string | null
+  /** AI がそのページを選んだ理由の一文。 */
+  urlNote: string
+  everyHours: WatchEveryHours
+  paused: boolean
+  /** 最後に見た（探した）時刻。読めなかった回も進める（すぐ叩き直して相手に迷惑をかけない）。 */
+  checkedAt: string | null
+  /** 最後の回の失敗。うまくいけば null。 */
+  error: string | null
+}
+
+/** 本人が画面から直せる欄。頼みごとを変えると、見に行くページを探し直す。 */
+export type WatchPatch = Partial<Pick<WatchPlan, 'request' | 'everyHours' | 'paused'>>
+
+/** ページから AI が拾い出した一件。 */
+export interface WatchItem {
+  /** 見回りをまたいで同じものを指す鍵。ページのリンクか、無ければ名前。 */
+  key: string
+  title: string
+  /** ページに実際にあったリンクだけ。無ければ null。 */
+  url: string | null
+  /** 比べるための値段（円）。値段の無いものは null。 */
+  price: number | null
+  /** 値段の書きぶり。「45,320円/人（大人2名）」。 */
+  priceLabel: string
+}
+
+export type Plan = GoalPlan | IdeaPlan | WatchPlan
+
+/** 裏で走っている仕事。finding は見に行くページを探す、checking はページを読んで比べる。 */
+export type GoalWork = 'drafting' | 'running' | 'expanding' | 'finding' | 'checking'
 
 export interface GoalState {
   plan: Plan | null
   working: GoalWork | null
-  /** 次に進める時刻。止めているとき、返事待ち、アイデアは null。 */
+  /** 次に進める（見に行く）時刻。止めているとき、返事待ち、アイデアは null。 */
   nextAt: string | null
 }
 

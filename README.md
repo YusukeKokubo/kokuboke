@@ -40,18 +40,14 @@ CLI は **Claude Code** で、会話ごとに使うモデルを選べる。
     │   ├── revisions.jsonl    AI が帳面を直した記録。一件ずつ戻せる
     │   └── shelves/
     │       └── 2026-11-29.json  一日分の棚。カードへの反応もここに書く
-    ├── watch/                 見張り（頼んだことを Web で定期的に見て、合う変化を知らせる）
-    │   ├── watches.json       見張りの一覧（頼みごと・AI が決めた見に行くページ・間隔）
-    │   ├── hits.jsonl         知らせた記録
-    │   └── state/
-    │       └── {id}.json      最後に拾い出したものと、一件ごとの値段の覚え（30 日見なければ忘れる）
     ├── tags.json              タグ名 → 絵文字と棚
     ├── tags/
     │   └── 秋の旅行.md         タグの本文。ファイル名がタグ名
     └── topics/
         └── 26-08-15-夕食の相談/
             ├── topic.json     id（uuid）・見出し・エンジン・タグ
-            ├── goal.json      目標かアイデアの会話だけ。計画（手順・間隔・時刻・返事待ちの問い）
+            ├── goal.json      目標・アイデア・見張りの会話だけ。計画（手順・間隔・時刻・返事待ちの問い、見張りなら頼みごと・見に行くページ）
+            ├── watch.json     見張りの会話だけ。最後に拾い出したものと、一件ごとの値段の覚え（30 日見なければ忘れる）
             ├── logs/          YYYYMMDD.md（閲覧用） / YYYYMMDD.jsonl（読み戻し用）
             ├── images/        YYYYMMDD_HHMMSS.jpg
             └── files/         YYYYMMDD_HHMMSS_xxxx_名前.pdf（テキスト・PDF）
@@ -121,6 +117,9 @@ SMB で扱えない文字（`: * ? " < > |`）だけを弾く。
 触られないままひと月たったら一度だけ「どうする？」と聞く（CLI は起こさない）。
 「目標にする」を押すと、同じ会話のまま計画づくりから始まる。
 
+見張りも同じ並びの会話で、`goal.json` は `kind: 'watch'`。下の「見張り」の節を参照。
+目標・アイデア・見張りは合わせて 20 個まで。
+
 見回りは一分ごと。夜（22〜7 時）は進めない。見回りの旗は `SCHEDULER`。
 手元で確かめるだけなら、会話の頭の「今すぐ進める」で走らせられる。考えた筋は `docs/202612-goals.md`。
 
@@ -145,13 +144,15 @@ WebSearch / WebFetch を塞ぐ。選ばれた数枚だけ、サーバーが元�
 
 ### 見張り
 
-本人が言葉で書いた頼みごとを、間隔（3・6・12・24 時間）ごとに Web に見に行き、合う変化があれば push で知らせる。
+本人が言葉で書いた頼みごとを、間隔（3・6・12・24 時間）ごとに Web に見に行き、合う変化があれば会話に積んで push で知らせる。
+目標とアイデアの画面から預け、目標と同じく会話に計画を一枚付けたもの（`goal.json` の `kind: 'watch'`）。
 個人だけで、共有スペースの経路は 404 を返す。本人は URL を入れない。
 
 見に行くページは、作ったときに CLI が WebSearch / WebFetch で探して決める。そのあとはサーバーがそのページを取ってきて本文にし、
 前と変わっていれば CLI（Web は塞ぐ）に読ませて、頼みごとに合うものを拾い出させる。知らせるのは、前に見たものの覚えに無いものと
 安くなったものだけで、同じ値段のものはサーバーが止める。特定のサイトに合わせたコードは持たない。夜（22〜7 時）は見に行かない。
-見回りはニュースと同じ `SCHEDULER` の旗で動く。考えた筋は `docs/202611-watch.md`。
+普段の会話でも、見張りの会話なら頼みごとと最後に合っていたものをプロンプトに渡す。届いた知らせにそのまま聞き返せる。
+考えた筋は `docs/202611-watch.md`。
 
 ## 開発
 
@@ -488,13 +489,10 @@ Firebase のプロジェクトを家庭用に一つ作り、次を揃える。
 | PUT | `/api/users/:user/news/settings` | `{ enabled, hour }` |
 | GET / PUT | `/api/users/:user/news/interests` | 関心の帳面と AI の直しの記録 |
 | POST | `/api/users/:user/news/revisions/:id/revert` | AI の直しを一件戻す |
-| GET / POST | `/api/users/:user/watch` | 見張りの一覧と知らせた記録 / 見張りを足す（`request` など。足すとすぐページを探して一回見る）。共有スペースは 404 |
-| GET / PUT / DELETE | `/api/users/:user/watch/:id` | 一件と、最後に拾い出したもの / 直す（頼みごとを変えたらページを探し直す） / 消す |
-| POST | `/api/users/:user/watch/:id/check` | 裏で今すぐ見る（202）。ページが未定なら先に探す。終わりは GET の `working` で見る |
-| POST | `/api/users/:user/watch/:id/find` | 裏で見に行くページを探し直す（202）。覚えは消える |
-| GET / POST | `/api/users/:user/goals` | 目標とアイデアの一覧 / 預ける（`text`、`kind` は `goal` か `idea`）。会話を作って `{ topic }` を返す。共有スペースは 404 |
-| GET / PUT | `/api/users/:user/topics/:topic/goal` | 会話の計画（無ければ `plan: null`） / 本人が直す（`outcome`・`steps`・`everyDays`・`hour`・`paused`） |
-| POST | `/api/users/:user/topics/:topic/goal/run` | 裏で今すぐ進める（202）。計画が無ければ立て、アイデアなら広げる |
+| GET / POST | `/api/users/:user/goals` | 目標・アイデア・見張りの一覧 / 預ける（`text`、`kind` は `goal`・`idea`・`watch`）。会話を作って `{ topic }` を返す。共有スペースは 404 |
+| GET / PUT | `/api/users/:user/topics/:topic/goal` | 会話の計画（無ければ `plan: null`） / 本人が直す（目標は `outcome`・`steps`・`everyDays`・`hour`・`paused`、見張りは `request`・`everyHours`・`paused`。頼みごとを変えたらページを探し直す） |
+| POST | `/api/users/:user/topics/:topic/goal/run` | 裏で今すぐ進める（202）。計画が無ければ立て、アイデアなら広げ、見張りなら見に行く（ページが未定なら先に探す） |
+| POST | `/api/users/:user/topics/:topic/goal/find` | 見張りの見に行くページを裏で探し直す（202）。決まったら前の覚えは消える |
 | POST | `/api/users/:user/topics/:topic/goal/revert` | AI が最後に直す前の手順に戻す |
 | POST | `/api/users/:user/topics/:topic/goal/promote` | アイデアを目標にする（202） |
 | GET | `/media/:user/:id/:file` | 保存済み画像・添付ファイル |

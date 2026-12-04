@@ -1,22 +1,22 @@
 import type { GoalWork, Message, Plan } from '../../shared/types'
-import { collectAgent, resolveModel, unattendedModel, unfence } from '../agent'
-import { limiter } from '../agent/queue'
 import { BadRequestError } from '../errors'
 import { cluesOf } from '../lib/clues'
-import { isQuiet, nowLabel } from '../lib/day'
-import { notifyUser } from '../push/notify'
+import { nowLabel } from '../lib/day'
 import { changeGoal, changeIdea, changePlan, listPlans, MAX_GOALS, readPlanOf } from '../store/goal'
 import { appendMessage, readAll } from '../store/log'
-import { topicDir, type UserName } from '../store/paths'
-import { AUTO_NAME_LAST, createTopic, locate, readMeta, renameTopic } from '../store/topic'
+import type { UserName } from '../store/paths'
+import { createTopic, locate } from '../store/topic'
 import { readProfile } from '../store/user'
-import { describeStepChanges, newGoalPlan, newIdeaPlan, parseDraft, parseWork } from './plan'
+import { readWatchMemory } from '../store/watch'
+import { runWatch } from '../watch/jobs'
+import { watchChatBlock } from '../watch/prompt'
+import { describeStepChanges, newGoalPlan, newIdeaPlan, newWatchPlan, parseDraft, parseWork } from './plan'
 import { draftPrompt, expandPrompt, goalChatBlock, goalSystemPrompt, workPrompt } from './prompt'
+import { nameIfProvisional, provisionalName, runAgent as runTopicAgent, say, tell } from './talk'
 
 /** Web を何度も引くので長めに待つ。 */
 const AGENT_TIMEOUT_MS = 10 * 60 * 1000
 
-const PUSH_BODY_CHARS = 100
 const REQUEST_CHARS = 2000
 
 /** 裏で走っている仕事。同じ会話で重ねない。サーバーは一つのプロセスなのでメモリーで足りる。 */
@@ -33,92 +33,58 @@ export function workOf(user: UserName, slug: string): GoalWork | null {
 /**
  * 裏で回す。同じ会話で何か走っていれば何もしない。working は呼んだその場で立つので、
  * 返事を返す前に画面へ載る。終わりを待ちたい見回りのために、終わる Promise を返す（投げない）。
+ * 途中で仕事が移る（見張りが探し終えて見に行く）ときは、run が受け取る関数で札を替える。
  */
-function start(user: UserName, slug: string, work: GoalWork, run: () => Promise<void>): Promise<void> {
+function start(user: UserName, slug: string, work: GoalWork, run: (setWork: (next: GoalWork) => void) => Promise<void>): Promise<void> {
   const k = key(user, slug)
   if (working.has(k)) return Promise.resolve()
   working.set(k, work)
-  return run()
+  return run((next) => working.set(k, next))
     .catch((error) => console.error(`[goal] ${user} の ${slug} で ${work} に失敗しました`, error))
     .finally(() => working.delete(k))
 }
 
-/** 計画を見て、次にやる仕事を裏で始める。アイデアは広げ、手順の無い目標は計画を立て、あとは一回分進める。 */
-export function startNext(user: UserName, slug: string, plan: Plan): Promise<void> {
+/**
+ * 計画を見て、次にやる仕事を裏で始める。アイデアは広げ、手順の無い目標は計画を立て、あとは一回分進める。
+ * 見張りは見に行く。見に行くページがまだ無ければ（refind なら決まっていても）先に探す。
+ */
+export function startNext(user: UserName, slug: string, plan: Plan, options: { refind?: boolean } = {}): Promise<void> {
+  if (plan.kind === 'watch') {
+    const find = options.refind || !plan.url
+    return start(user, slug, find ? 'finding' : 'checking', (setWork) => runWatch(user, slug, { refind: find, setWork }))
+  }
   if (plan.kind === 'idea') return start(user, slug, 'expanding', () => expandIdea(user, slug))
   if (plan.steps.length === 0) return start(user, slug, 'drafting', () => draftGoal(user, slug))
   return start(user, slug, 'running', () => runGoal(user, slug))
 }
 
-function topicPath(user: UserName, slug: string): string {
-  return `/user/${encodeURIComponent(user)}/${slug}`
-}
-
-function firstLine(text: string): string {
-  const line = text.split('\n').find((row) => row.trim()) ?? text
-  return [...line.replace(/[#*_`>|]/g, '').trim()].slice(0, PUSH_BODY_CHARS).join('')
-}
-
-/** 会話のモデルで CLI を回す。作業ディレクトリは会話のフォルダで、人格の AGENTS.md は親から読む。 */
-async function runAgent(user: UserName, slug: string, prompt: string): Promise<string> {
-  const release = await limiter.acquireWhenFree(user)
-  try {
-    const folder = await locate(user, slug)
-    const meta = await readMeta(user, folder)
-    return unfence(
-      await collectAgent(unattendedModel(resolveModel(meta.engine, meta.model, meta.effort)), {
-        cwd: topicDir(user, folder),
-        prompt,
-        systemPrompt: goalSystemPrompt(user),
-        signal: AbortSignal.timeout(AGENT_TIMEOUT_MS),
-      }),
-    )
-  } finally {
-    release()
-  }
-}
-
-/** あなた（AI）の発言として会話に積む。名前を変えるとフォルダが変わるので、書く直前に探す。 */
-async function say(user: UserName, slug: string, text: string, at = new Date().toISOString()): Promise<void> {
-  const message: Message = { id: crypto.randomUUID(), role: 'assistant', text, images: [], at }
-  await appendMessage(user, await locate(user, slug), message)
-}
-
-/** 端末へ知らせる。仕事が長引いて夜に入ったら鳴らさない（中身は会話に残っている）。 */
-async function tell(user: UserName, slug: string, text: string): Promise<void> {
-  if (isQuiet(new Date())) {
-    console.log(`[goal] ${user} の ${slug} は夜に入ったので知らせない`)
-    return
-  }
-  const folder = await locate(user, slug)
-  const meta = await readMeta(user, folder)
-  const sent = await notifyUser({ recipient: user, title: meta.name || '目標', body: firstLine(text), path: topicPath(user, slug) })
-  console.log(`[goal] ${user} に「${meta.name}」を知らせた（端末 ${sent}）`)
+/** 目標とアイデアの仕事。Web を何度も引くので長めに待つ。 */
+function runAgent(user: UserName, slug: string, prompt: string): Promise<string> {
+  return runTopicAgent(user, slug, prompt, { systemPrompt: goalSystemPrompt(user), timeoutMs: AGENT_TIMEOUT_MS })
 }
 
 async function conversationOf(user: UserName, slug: string): Promise<Message[]> {
   return readAll(user, await locate(user, slug))
 }
 
-function provisionalName(text: string): string {
-  const line = text.split('\n')[0]!.trim()
-  return [...line].length > 20 ? `${[...line].slice(0, 20).join('')}…` : line
-}
-
 // --- 作る ---
 
-/** 目標かアイデアを預かる。本人の言葉を最初の発言にした会話を作り、裏で計画づくりか広げるのを始める。 */
+/**
+ * 目標かアイデアか見張りを預かる。本人の言葉を最初の発言にした会話を作り、
+ * 裏で計画づくりか、広げるか、見に行くページを探すのを始める。
+ */
 export async function createGoal(user: UserName, input: { text: string; kind: Plan['kind'] }): Promise<string> {
   const text = [...input.text.trim()].slice(0, REQUEST_CHARS).join('')
   if (!text) throw new BadRequestError('中身を書いてね')
   if ((await listPlans(user)).length >= MAX_GOALS) {
-    throw new BadRequestError(`目標とアイデアは ${MAX_GOALS} 個までだよ。終わったものを消してから足してね`)
+    throw new BadRequestError(`目標とアイデアと見張りは合わせて ${MAX_GOALS} 個までだよ。終わったものを消してから足してね`)
   }
 
   const topic = await createTopic(user, { name: provisionalName(text) })
   const folder = await locate(user, topic.slug)
   await appendMessage(user, folder, { id: crypto.randomUUID(), role: 'user', text, images: [], at: new Date().toISOString() })
-  const plan = await changePlan(user, topic.slug, () => (input.kind === 'goal' ? newGoalPlan() : newIdeaPlan()))
+  const fresh = { goal: newGoalPlan, idea: newIdeaPlan, watch: () => newWatchPlan(text) }[input.kind]
+  const plan = await changePlan(user, topic.slug, fresh)
   if (plan) void startNext(user, topic.slug, plan)
   return topic.slug
 }
@@ -134,10 +100,11 @@ export async function promoteIdea(user: UserName, slug: string): Promise<void> {
 
 /**
  * 普段の会話で本人が発言したとき。返事待ちの問いがあれば外し（返事が来たので次から進める）、
- * 目標の会話ならプロンプトに添える計画を返す。
+ * 目標や見張りの会話ならプロンプトに添える計画を返す。
  */
 export async function onReply(user: UserName, slug: string): Promise<string | undefined> {
   const plan = await readPlanOf(user, slug)
+  if (plan?.kind === 'watch') return watchChatBlock(plan, (await readWatchMemory(user, slug)).items)
   if (plan?.kind !== 'goal') return undefined
   if (plan.ask) await changeGoal(user, slug, (current) => ({ ...current, ask: null }))
   return goalChatBlock(plan)
@@ -158,14 +125,7 @@ async function draftGoal(user: UserName, slug: string, now = new Date()): Promis
     return
   }
 
-  // 名前が仮のまま（本人の最初の言葉の頭）のときだけ付ける。人が直した名前と、前に付けた名前は残す。
-  const first = (await conversationOf(user, slug)).find((message) => message.role === 'user')
-  const meta = await readMeta(user, await locate(user, slug))
-  if (draft.name && first && meta.name === provisionalName(first.text)) {
-    await renameTopic(user, slug, { name: draft.name, autoAt: AUTO_NAME_LAST }).catch((error) =>
-      console.error(`[goal] ${user} の ${slug} に名前を付けられませんでした`, error),
-    )
-  }
+  await nameIfProvisional(user, slug, draft.name)
   await changeGoal(user, slug, (current) => {
     return {
       ...current,

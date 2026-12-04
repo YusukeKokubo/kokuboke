@@ -3,8 +3,21 @@ import { describe, it } from 'node:test'
 
 process.env.TZ = 'Asia/Tokyo'
 
-const { applyGoalPatch, describeStepChanges, isGoalDue, isIdeaStale, mergeSteps, newGoalPlan, nextRunAt, normalizePlan, parseDraft, parseWork } =
-  await import('./plan')
+const {
+  applyGoalPatch,
+  applyWatchPatch,
+  describeStepChanges,
+  isGoalDue,
+  isIdeaStale,
+  isWatchDue,
+  mergeSteps,
+  newGoalPlan,
+  newWatchPlan,
+  nextRunAt,
+  normalizePlan,
+  parseDraft,
+  parseWork,
+} = await import('./plan')
 
 function counter(): () => string {
   let i = 0
@@ -184,5 +197,50 @@ describe('applyGoalPatch', () => {
     assert.equal(next.everyDays, plan.everyDays)
     assert.equal(next.hour, plan.hour)
     assert.equal(next.outcome, plan.outcome)
+  })
+})
+
+describe('見張り', () => {
+  const plan = {
+    ...newWatchPlan('12月の熱海で、一人2万円以下の宿'),
+    url: 'https://www.jalan.net/a',
+    urlNote: '一覧',
+    everyHours: 6 as const,
+    checkedAt: '2026-12-04T09:00:00+09:00',
+  }
+
+  it('前に見てから everyHours 時間たったら見に行く。止めとる間は行かない', () => {
+    assert.equal(isWatchDue(plan, new Date('2026-12-04T14:59:00+09:00')), false)
+    assert.equal(isWatchDue(plan, new Date('2026-12-04T15:00:00+09:00')), true)
+    assert.equal(isWatchDue({ ...plan, paused: true }, new Date('2026-12-05T15:00:00+09:00')), false)
+  })
+
+  it('一度も見ていなければすぐ見に行く（作った直後の仕事が落ちたときの取り返し）', () => {
+    assert.equal(isWatchDue({ ...plan, checkedAt: null }, new Date('2026-12-04T09:00:00+09:00')), true)
+  })
+
+  it('頼みごとを変えたらページを外す。間隔や止めるだけならページは残す', () => {
+    const now = new Date('2026-12-04T12:00:00+09:00')
+    const slower = applyWatchPatch(plan, { everyHours: 24, request: plan.request }, now)
+    assert.equal(slower.everyHours, 24)
+    assert.equal(slower.url, plan.url)
+
+    const changed = applyWatchPatch(plan, { request: '草津温泉で' }, now)
+    assert.equal(changed.request, '草津温泉で')
+    assert.equal(changed.url, null)
+    assert.equal(changed.urlNote, '')
+  })
+
+  it('再開したらその時から数え直す。選べない間隔は無視する', () => {
+    const now = new Date('2026-12-04T12:00:00+09:00')
+    const resumed = applyWatchPatch({ ...plan, paused: true }, { paused: false, everyHours: 1 }, now)
+    assert.equal(resumed.checkedAt, now.toISOString())
+    assert.equal(resumed.everyHours, 6)
+  })
+
+  it('goal.json から読める。頼みごとの無い見張りは捨てる', () => {
+    assert.deepEqual(normalizePlan(JSON.parse(JSON.stringify(plan))), plan)
+    assert.equal(normalizePlan({ kind: 'watch', request: ' ' }), null)
+    assert.equal((normalizePlan({ kind: 'watch', request: 'x', url: 'javascript:alert(1)' }) as { url: string | null }).url, null)
   })
 })

@@ -112,11 +112,6 @@ export function newsDir(user: UserName): string {
   return path.join(userDir(user), 'news')
 }
 
-/** 見張りの設定・最後に見た様子・知らせた記録。 */
-export function watchDir(user: UserName): string {
-  return path.join(userDir(user), 'watch')
-}
-
 /** 検証済みの id から会話ディレクトリを組み立てる。 */
 export function topicDir(user: UserName, id: TopicName): string {
   return path.join(topicsDir(user), id)

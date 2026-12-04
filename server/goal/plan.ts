@@ -3,6 +3,7 @@ import {
   GOAL_EVERY_DAYS,
   GOAL_HOUR_FROM,
   GOAL_HOUR_TO,
+  WATCH_EVERY_HOURS,
   type GoalAsk,
   type GoalEveryDays,
   type GoalPatch,
@@ -11,6 +12,9 @@ import {
   type GoalStepState,
   type IdeaPlan,
   type Plan,
+  type WatchEveryHours,
+  type WatchPatch,
+  type WatchPlan,
 } from '../../shared/types'
 
 /** 手順の数の上限。会話の頭に並べるので、見渡せる数に抑える。 */
@@ -44,6 +48,22 @@ export function newIdeaPlan(): IdeaPlan {
   return { kind: 'idea', expandedAt: null, nudgedAt: null }
 }
 
+/** 見張りの頼みごとの長さ。そのまま毎回 AI に渡す。 */
+export const WATCH_REQUEST_CHARS = 400
+
+export function newWatchPlan(request: string): WatchPlan {
+  return {
+    kind: 'watch',
+    request: str(request, WATCH_REQUEST_CHARS),
+    url: null,
+    urlNote: '',
+    everyHours: 12,
+    paused: false,
+    checkedAt: null,
+    error: null,
+  }
+}
+
 function record(raw: unknown): Record<string, unknown> {
   return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}
 }
@@ -62,6 +82,19 @@ export function isEveryDays(value: unknown): value is GoalEveryDays {
 
 export function isGoalHour(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= GOAL_HOUR_FROM && value <= GOAL_HOUR_TO
+}
+
+export function isWatchEveryHours(value: unknown): value is WatchEveryHours {
+  return typeof value === 'number' && (WATCH_EVERY_HOURS as readonly number[]).includes(value)
+}
+
+export function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' || url.protocol === 'http:'
+  } catch {
+    return false
+  }
 }
 
 function isState(value: unknown): value is GoalStepState {
@@ -95,11 +128,25 @@ export function normalizeAsk(raw: unknown): GoalAsk | null {
   return { text, choices }
 }
 
-/** goal.json を読む。形の崩れた欄は既定に寄せる。目標でもアイデアでもなければ null。 */
+/** goal.json を読む。形の崩れた欄は既定に寄せる。目標でもアイデアでも見張りでもなければ null。 */
 export function normalizePlan(raw: unknown): Plan | null {
   const row = record(raw)
   if (row.kind === 'idea') {
     return { kind: 'idea', expandedAt: dateOrNull(row.expandedAt), nudgedAt: dateOrNull(row.nudgedAt) }
+  }
+  if (row.kind === 'watch') {
+    const base = newWatchPlan(typeof row.request === 'string' ? row.request : '')
+    if (!base.request) return null
+    const url = str(row.url, 2000)
+    return {
+      ...base,
+      url: isHttpUrl(url) ? url : null,
+      urlNote: str(row.urlNote, 200),
+      everyHours: isWatchEveryHours(row.everyHours) ? row.everyHours : base.everyHours,
+      paused: row.paused === true,
+      checkedAt: dateOrNull(row.checkedAt),
+      error: str(row.error, 300) || null,
+    }
   }
   if (row.kind !== 'goal') return null
   const base = newGoalPlan()
@@ -136,6 +183,42 @@ export function applyGoalPatch(current: GoalPlan, raw: unknown, now: Date): Goal
     if (current.paused && !patch.paused) next.lastRunAt = now.toISOString()
   }
   return next
+}
+
+/**
+ * 見張りの直しを当てる。頼みごとを変えたら、見に行くページも前の覚えも別物になるので
+ * ページを外す（呼んだ側が探し直し、新しいページが決まったところで覚えを消す）。
+ * 再開したら、その時から数え直す。
+ */
+export function applyWatchPatch(current: WatchPlan, raw: unknown, now: Date): WatchPlan {
+  const patch = record(raw) as Record<keyof WatchPatch, unknown>
+  const next: WatchPlan = { ...current }
+  const request = typeof patch.request === 'string' ? str(patch.request, WATCH_REQUEST_CHARS) : ''
+  if (request && request !== current.request) {
+    next.request = request
+    next.url = null
+    next.urlNote = ''
+    next.error = null
+  }
+  if (isWatchEveryHours(patch.everyHours)) next.everyHours = patch.everyHours
+  if (typeof patch.paused === 'boolean') {
+    next.paused = patch.paused
+    if (current.paused && !patch.paused) next.checkedAt = now.toISOString()
+  }
+  return next
+}
+
+/** 次に見に行く時刻。止めているときと、まだ一度も見ていない（作った直後に裏で見とる）ときは null。 */
+export function nextWatchAt(plan: WatchPlan): Date | null {
+  if (plan.paused || !plan.checkedAt) return null
+  return new Date(new Date(plan.checkedAt).getTime() + plan.everyHours * 60 * 60 * 1000)
+}
+
+/** 見に行く時が来たか。一度も見ていなければすぐ（作った直後の仕事が落ちたときの取り返し）。 */
+export function isWatchDue(plan: WatchPlan, now: Date): boolean {
+  if (plan.paused) return false
+  const next = nextWatchAt(plan)
+  return next === null || now.getTime() >= next.getTime()
 }
 
 /**
