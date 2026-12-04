@@ -8,7 +8,7 @@ export interface ModelSelection {
   model: string
   /** 考える深さ。null は既定（おまかせ）。 */
   effort?: Effort | null
-  /** 「Claude Code / Opus 5.5」のような表示用の名前。選んだときだけ付く。 */
+  /** 「Claude Code / Opus 5.5 · 深め」のような表示用の名前。 */
   label?: string
 }
 
@@ -34,6 +34,11 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
       {children}
     </button>
   )
+}
+
+function labelOf(engine: EngineInfo, model: EngineInfo['models'][number], effort: Effort | null): string {
+  const depth = effort ? engine.efforts?.find((item) => item.id === effort)?.label : undefined
+  return `${engine.label} / ${model.label}${depth ? ` · ${depth}` : ''}`
 }
 
 export function ModelPicker({ value, onChange }: Props) {
@@ -63,18 +68,14 @@ export function ModelPicker({ value, onChange }: Props) {
                 <Chip
                   key={model.id}
                   active={current?.id === model.id}
-                  onClick={() =>
+                  onClick={() => {
+                    // 同じエンジンの中で移るときは、選んであった深さを引き継ぐ。
+                    const kept = model.effort && current ? effort : null
                     onChange(
-                      {
-                        engine: engine.id,
-                        model: model.id,
-                        // 同じエンジンの中で移るときは、選んであった深さを引き継ぐ。
-                        effort: model.effort && current ? effort : null,
-                        label: `${engine.label} / ${model.label}`,
-                      },
+                      { engine: engine.id, model: model.id, effort: kept, label: labelOf(engine, model, kept) },
                       { keepOpen: Boolean(model.effort && engine.efforts) },
                     )
-                  }
+                  }}
                 >
                   {model.label}
                 </Chip>
@@ -90,7 +91,10 @@ export function ModelPicker({ value, onChange }: Props) {
                   <Chip
                     active={effort === null}
                     onClick={() =>
-                      onChange({ engine: engine.id, model: current.id, effort: null }, { keepOpen: false })
+                      onChange(
+                        { engine: engine.id, model: current.id, effort: null, label: labelOf(engine, current, null) },
+                        { keepOpen: false },
+                      )
                     }
                   >
                     おまかせ
@@ -100,7 +104,15 @@ export function ModelPicker({ value, onChange }: Props) {
                       key={item.id}
                       active={effort === item.id}
                       onClick={() =>
-                        onChange({ engine: engine.id, model: current.id, effort: item.id }, { keepOpen: false })
+                        onChange(
+                          {
+                            engine: engine.id,
+                            model: current.id,
+                            effort: item.id,
+                            label: labelOf(engine, current, item.id),
+                          },
+                          { keepOpen: false },
+                        )
                       }
                     >
                       {item.label}

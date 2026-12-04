@@ -112,6 +112,7 @@ interface NewTopic {
   name?: string
   engine?: string
   model?: string
+  effort?: Effort | null
   tags?: string[]
 }
 
